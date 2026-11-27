@@ -99,7 +99,7 @@
         const maxIterations = 100;
         for (let iteration = 0; iteration < maxIterations; iteration++) {
             const error = equation(value);
-            if (Math.abs(error) < 1e-10) {
+            if (Math.abs(error) < 1e-7) {
                 return { status: 'ok', value, iterations: iteration + 1 };
             }
             const slope = derivative ? derivative(value) : (equation(value + 1e-7) - error) / 1e-7;
@@ -349,6 +349,7 @@
         storeFinancial(name) {
             this.financial[name] = this.getX();
             this.setX(this.financial[name]);
+            this.justCalculated = false;
             return result(this.financial[name], { operation: 'store', register: name });
         }
 
@@ -430,6 +431,7 @@
             this.cashFlows = [this.getX()];
             this.cashFlowCounts = [1];
             this.setX(this.cashFlows[0]);
+            this.justCalculated = false;
             return result(this.cashFlows[0]);
         }
 
@@ -438,6 +440,7 @@
             this.cashFlows.push(value);
             this.cashFlowCounts.push(1);
             this.setX(value);
+            this.justCalculated = false;
             return result(value);
         }
 
@@ -445,6 +448,7 @@
             const count = Math.max(0, Math.floor(this.getX()));
             if (this.cashFlowCounts.length) this.cashFlowCounts[this.cashFlowCounts.length - 1] = count;
             this.setX(count);
+            this.justCalculated = false;
             return result(count);
         }
 
@@ -889,8 +893,18 @@
                 FRAC: () => this.fractionalPart(),
                 INTG: () => this.integerPart(),
                 'n!': () => this.factorial(),
-                '12×': () => this.multiply12(),
-                '12÷': () => this.divide12(),
+                '12×': () => {
+                    const outcome = this.multiply12();
+                    this.n = this.getX();
+                    this.justCalculated = false;
+                    return outcome;
+                },
+                '12÷': () => {
+                    const outcome = this.divide12();
+                    this.i = this.getX();
+                    this.justCalculated = false;
+                    return outcome;
+                },
                 RND: () => this.round(),
                 LSTx: () => this.recallLastX(),
                 'P/R': () => this.polarToRect(),

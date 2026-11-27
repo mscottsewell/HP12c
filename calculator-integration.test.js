@@ -103,6 +103,17 @@ describe('Integration Tests', () => {
     });
 
     describe('Complete TVM Workflow', () => {
+        test('an unsolvable period calculation reports an error to the classroom', () => {
+            const fresh = new calc.constructor();
+            Object.assign(fresh.financial, { n: 12, i: 1, pv: 10000, pmt: -50, fv: 0 });
+            fresh.handleButtonPress({
+                dataset: { key: 'n', primary: 'n', f: 'AMORT', g: '12×' },
+                classList: { add() {}, remove() {} }
+            });
+            expect(fresh.display).toBe('Error');
+            expect(fresh.steps.at(-1).result).toBe('Error');
+        });
+
         test('Loan payment calculation workflow', () => {
             // 30-year loan, $200,000, 6.5% annual rate
             calc.setX(360);    // 30 years × 12 months
@@ -214,6 +225,50 @@ describe('Integration Tests', () => {
     });
 
     describe('Memory Workflow', () => {
+        test('memory and stack display commands update the browser panels', () => {
+            const elements = {
+                'registers-container-storage': { style: { display: 'none' } },
+                'storage-register-group': { style: { display: 'none' } },
+                'storage-registers': { innerHTML: '' },
+                'xy-debug': { style: { display: 'none' } }
+            };
+            const getElement = document.getElementById;
+            const getter = jest.spyOn(document, 'getElementById')
+                .mockImplementation(id => elements[id] || getElement(id));
+            const setter = jest.spyOn(localStorage, 'setItem');
+            const button = (key, primary, g = '') => ({
+                dataset: { key, primary, f: '', g },
+                classList: { add() {}, remove() {} }
+            });
+            try {
+                const fresh = new calc.constructor();
+                fresh.handleButtonPress(button('g', 'g'));
+                fresh.handleButtonPress(button('9', '9', 'MEM'));
+                expect(elements['registers-container-storage'].style.display).toBe('');
+                expect(elements['storage-register-group'].style.display).toBe('block');
+                expect(elements['storage-registers'].innerHTML).toContain('R0:');
+                fresh.toggleStorageRegisters();
+                expect(elements['registers-container-storage'].style.display).toBe('none');
+                expect(elements['storage-register-group'].style.display).toBe('none');
+                expect(setter).toHaveBeenLastCalledWith('hp12c_debug_showRegisters', 'false');
+                fresh.handleButtonPress(button('g', 'g'));
+                fresh.handleButtonPress(button('9', '9', 'MEM'));
+                expect(elements['storage-register-group'].style.display).toBe('block');
+                expect(setter).toHaveBeenLastCalledWith('hp12c_debug_showRegisters', 'true');
+
+                fresh.handleButtonPress(button('f', 'f'));
+                fresh.handleButtonPress(button('plus', '+'));
+                expect(elements['xy-debug'].style.display).toBe('flex');
+                expect(fresh.steps.at(-1).button).toBe('f-+');
+                fresh.handleButtonPress(button('f', 'f'));
+                fresh.handleButtonPress(button('plus', '+'));
+                expect(elements['xy-debug'].style.display).toBe('none');
+            } finally {
+                getter.mockRestore();
+                setter.mockRestore();
+            }
+        });
+
         test('Complex memory arithmetic workflow', () => {
             // Store running total in R0
             calc.setX(0);
@@ -260,6 +315,50 @@ describe('Integration Tests', () => {
     });
 
     describe('RPN Stack Behavior', () => {
+        test('shifted digit functions end the current recorded number', () => {
+            const fresh = new calc.constructor();
+            const button = (key, primary, g = '') => ({
+                dataset: { key, primary, f: '', g },
+                classList: { add() {}, remove() {} }
+            });
+            fresh.handleButtonPress(button('5', '5'));
+            fresh.handleButtonPress(button('g', 'g'));
+            fresh.handleButtonPress(button('3', '3', 'n!'));
+            fresh.handleButtonPress(button('2', '2'));
+            expect(fresh.steps.map(step => step.button)).toEqual(['5 g-n!', '2']);
+            expect(fresh.steps[0].result).toBe('120.0000');
+        });
+
+        test('records exponent digits after a ten-digit mantissa', () => {
+            const fresh = new calc.constructor();
+            const button = (key, primary) => ({
+                dataset: { key, primary, f: '', g: '' },
+                classList: { add() {}, remove() {} }
+            });
+            for (const digit of '1234567890') fresh.handleButtonPress(button(digit, digit));
+            fresh.handleButtonPress(button('eex', 'EEX'));
+            fresh.handleButtonPress(button('3', '3'));
+            expect(fresh.steps[0].button).toBe('1234567890 EEX3');
+            expect(fresh.steps[0].result).toBe(fresh.formatNumber(1234567890000));
+        });
+
+        test('recorded results match the display for panel actions and arithmetic errors', () => {
+            const fresh = new calc.constructor();
+            const button = (key, primary, g = '') => ({
+                dataset: { key, primary, f: '', g },
+                classList: { add() {}, remove() {} }
+            });
+            fresh.handleButtonPress(button('5', '5'));
+            fresh.handleButtonPress(button('g', 'g'));
+            fresh.handleButtonPress(button('9', '9', 'MEM'));
+            expect(fresh.steps.at(-1).result).toBe('5.0000');
+            fresh.handleButtonPress(button('enter', 'ENTER'));
+            fresh.handleButtonPress(button('0', '0'));
+            fresh.handleButtonPress(button('divide', '÷'));
+            expect(fresh.display).toBe('Error');
+            expect(fresh.steps.at(-1).result).toBe('Error');
+        });
+
         test('CLx starts a new recorded calculation without clearing the lower stack', () => {
             calc.setX(5);
             calc.stack[1] = 8;

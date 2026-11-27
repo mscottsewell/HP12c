@@ -483,6 +483,31 @@ body {
     display: none;
 }
 
+#storage-register-group h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 6px;
+}
+
+.storage-toggle-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid var(--workbench-border);
+    border-radius: 6px;
+    background: var(--workbench-surface);
+    color: var(--workbench-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.storage-toggle-btn:focus-visible {
+    outline: 3px solid var(--workbench-primary);
+    outline-offset: 2px;
+}
+
 .register-display {
     display: flex;
     flex-direction: column;

@@ -168,6 +168,12 @@
             return this.stack[0];
         }
 
+        syncEntryToStack() {
+            const value = this.getX();
+            this.stack[0] = value;
+            return value;
+        }
+
         setX(value, options = {}) {
             this.stack[0] = value;
             this.display = this.formatNumber(value);
@@ -198,7 +204,7 @@
                 const exponentStart = this.display.indexOf('e') + 1;
                 const exponent = this.display.slice(exponentStart).replace('-', '').replace('+', '');
                 if (exponent.length < 2) this.display += digit;
-                return result(this.getX());
+                return result(this.syncEntryToStack());
             }
             if (this.isNewNumber) {
                 if (this.stackLiftEnabled) this.liftStack();
@@ -212,7 +218,7 @@
                 this.isTyping = true;
                 this.justCalculated = false;
             }
-            return result(this.getX());
+            return result(this.syncEntryToStack());
         }
 
         enterDecimal() {
@@ -229,7 +235,7 @@
                 this.decimalEntered = true;
                 this.justCalculated = false;
             }
-            return result(this.getX());
+            return result(this.syncEntryToStack());
         }
 
         enterExponent() {
@@ -245,6 +251,7 @@
                 this.display += 'e';
                 this.isEnteringExponent = true;
             }
+            this.syncEntryToStack();
             return result(this.display);
         }
 
@@ -325,25 +332,24 @@
                 const start = this.display.indexOf('e') + 1;
                 const exponent = this.display.slice(start);
                 this.display = this.display.slice(0, start) + (exponent.startsWith('-') ? exponent.slice(1) : `-${exponent}`);
+                this.syncEntryToStack();
                 return result(this.display);
             }
             if (this.isTyping) {
                 this.display = this.display.startsWith('-') ? this.display.slice(1) : `-${this.display}`;
-                return result(this.getX());
+                return result(this.syncEntryToStack());
             }
             return result(this.setX(-this.getX()));
         }
 
         rollDown() {
             this.stack.push(this.stack.shift());
-            this.display = this.formatNumber(this.stack[0]);
-            return result(this.stack[0]);
+            return result(this.setX(this.stack[0]));
         }
 
         swapXY() {
             [this.stack[0], this.stack[1]] = [this.stack[1], this.stack[0]];
-            this.display = this.formatNumber(this.stack[0]);
-            return result(this.stack[0], { y: this.stack[1] });
+            return result(this.setX(this.stack[0]), { y: this.stack[1] });
         }
 
         storeFinancial(name) {
@@ -386,10 +392,15 @@
         calculatePMT() {
             this.lastX = this.getX();
             const rate = this.i / 100;
-            let value = rate === 0
-                ? -(this.pv + this.fv) / this.n
-                : -((this.pv * rate * ((1 + rate) ** this.n) + this.fv * rate)
-                    / (((1 + rate) ** this.n) - 1)) / (this.beginMode ? 1 + rate : 1);
+            let value;
+            if (rate === 0) value = -(this.pv + this.fv) / this.n;
+            else {
+                const exponent = this.n * Math.log1p(rate);
+                const growth = rate > -1 ? Math.exp(exponent) : (1 + rate) ** this.n;
+                const growthMinusOne = rate > -1 ? Math.expm1(exponent) : growth - 1;
+                value = -((this.pv * rate * growth + this.fv * rate) / growthMinusOne)
+                    / (this.beginMode ? 1 + rate : 1);
+            }
             this.pmt = this.setX(value);
             return result(value);
         }
@@ -398,13 +409,37 @@
             this.lastX = this.getX();
             const rate = this.i / 100;
             let value;
-            if (rate === 0) value = this.pmt === 0 ? 0 : -(this.pv + this.fv) / this.pmt;
-            else {
-                const adjustedPmt = this.beginMode ? this.pmt / (1 + rate) : this.pmt;
-                const ratio = (adjustedPmt - this.fv * rate) / (this.pv * rate + adjustedPmt);
-                value = ratio > 0 ? Math.log(ratio) / Math.log(1 + rate) : 0;
+            if (rate === 0) {
+                value = this.pmt === 0
+                    ? (this.pv + this.fv === 0 ? 0 : NaN)
+                    : -(this.pv + this.fv) / this.pmt;
+            } else if (rate > -1) {
+                const adjustedPmt = this.beginMode ? this.pmt * (1 + rate) : this.pmt;
+                const denominator = this.pv * rate + adjustedPmt;
+                const ratio = (adjustedPmt - this.fv * rate) / denominator;
+                const difference = -(this.pv + this.fv) * rate / denominator;
+                const logRatio = Math.abs(difference) < 0.5 ? Math.log1p(difference) : Math.log(ratio);
+                value = ratio > 0 ? logRatio / Math.log1p(rate) : NaN;
             }
-            this.n = this.setX(Math.ceil(value));
+            if (!Number.isFinite(value)) {
+                this.setX(NaN);
+                this.lastCommandStatus = 'invalid-input';
+                return { status: 'invalid-input', value: NaN, message: 'Cannot calculate periods with these cash flows' };
+            }
+            const nearest = Math.round(value);
+            const exponent = rate === 0 ? 0 : -nearest * Math.log1p(rate);
+            const annuity = rate === 0 ? nearest
+                : -Math.expm1(exponent) / rate * (this.beginMode ? 1 + rate : 1);
+            const paymentValue = this.pmt * annuity;
+            const futureValue = this.fv * Math.exp(exponent);
+            const residual = this.pv + paymentValue + futureValue;
+            const tolerance = 16 * Number.EPSILON
+                * (Math.abs(this.pv) + Math.abs(paymentValue) + Math.abs(futureValue));
+            // Check the cash-flow equation before rounding an almost-integer period.
+            const periods = Number.isFinite(residual) && Math.abs(residual) <= tolerance
+                ? nearest : Math.ceil(value);
+            this.n = this.setX(periods);
+            this.lastCommandStatus = 'ok';
             return result(this.n);
         }
 
@@ -813,9 +848,9 @@
             let interest = 0;
             let principal = 0;
             for (let payment = 1; payment <= end; payment++) {
-                const periodInterest = balance * rate;
+                const periodInterest = this.beginMode && payment === 1 ? 0 : balance * rate;
                 const periodPrincipal = -this.pmt - periodInterest;
-                balance += periodPrincipal;
+                balance -= periodPrincipal;
                 if (payment >= start) {
                     interest += periodInterest;
                     principal += periodPrincipal;
@@ -949,8 +984,10 @@
             if (this.fActive) {
                 if (DIGITS.has(key)) {
                     this.fActive = false;
+                    const value = this.isEnteringExponent ? this.finalizeExponentEntry() : this.getX();
                     this.displayDecimals = Number(key);
-                    this.display = this.formatNumber(this.stack[0]);
+                    if (this.isTyping) this.setX(value);
+                    else this.display = this.formatNumber(value);
                     return { status: 'ok', command: 'precision', value: this.displayDecimals, key };
                 }
                 this.fActive = false;

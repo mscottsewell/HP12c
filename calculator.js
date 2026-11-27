@@ -11,16 +11,10 @@ class HP12cCalculator extends CalculatorEngine {
         super({ displayDecimals });
 
         this.registersPanelEnabled = HP12cCalculator.readSetting('hp12c_debug_showRegisters') === 'true';
-        this.storagePanelHiddenByUser = false;
         this.steps = [];
         this.stepCounter = 0;
         this.lastStepWasNumber = false;
         this.pendingHistoryCommand = null;
-        this.lastTVMWasCalculation = false;
-        this.programMode = false;
-        this.justCalculated = false;
-        this.previousStep = null;
-        this.stepBackupSaved = false;
 
         this.initializeEventListeners();
         this.updateDisplay();
@@ -70,6 +64,9 @@ class HP12cCalculator extends CalculatorEngine {
         setTimeout(() => button.classList.remove('pressed'), 200);
 
         const outcome = this.press(key, metadata);
+        if (outcome.action === 'show-memory') this.showMemory();
+        else if (outcome.action === 'toggle-stack') this.toggleStackDebug();
+
         if (outcome.command === 'precision') {
             this.saveSetting('hp12c_displayDecimals', String(this.displayDecimals));
             this.reformatSteps();
@@ -79,16 +76,6 @@ class HP12cCalculator extends CalculatorEngine {
 
         this.updateDisplay();
         this.updateFunctionIndicators();
-        return outcome;
-    }
-
-    executeFunction(key, command) {
-        const outcome = this.press(key, {
-            primary: command,
-            f: '',
-            g: ''
-        });
-        this.updateDisplay();
         return outcome;
     }
 
@@ -128,8 +115,13 @@ class HP12cCalculator extends CalculatorEngine {
         }
 
         const displayButton = this.displayKey(key, metadata, command);
-        const isNumber = /^\d$/.test(key) || key === 'decimal' || key === 'eex' || command === 'CHS';
-        const result = outcome.status === 'ok' ? outcome.value : this.display;
+        const isNumber = (/^\d$/.test(key) && command === key)
+            || (key === 'decimal' && command === '.')
+            || (key === 'eex' && command === 'EEX')
+            || command === 'CHS';
+        const invalidNumericResult = typeof outcome.value === 'number' && !Number.isFinite(outcome.value);
+        const result = outcome.status === 'ok' && outcome.value != null && !invalidNumericResult
+            ? outcome.value : this.display;
         const appendToPrevious = this.steps.length > 0
             && (this.lastStepWasNumber || command === 'ENTER'
                 || ['+', '−', '×', '÷', 'STO', 'RCL'].includes(command));
@@ -169,6 +161,7 @@ class HP12cCalculator extends CalculatorEngine {
 
     displayKey(key, metadata, command) {
         if (this.fActive || command === 'f' || command === 'g') return command;
+        if (command === 'XYZT') return 'f-+';
         if (metadata.f === command) return `f-${command}`;
         if (metadata.g === command) return `g-${command}`;
         if (key === 'decimal') return '.';
@@ -238,7 +231,6 @@ class HP12cCalculator extends CalculatorEngine {
             return;
         }
         const isDigit = /^\d$/.test(button);
-        if (isDigit && step.button.replace(/\D/g, '').length >= 10) return;
         step.button = isDigit ? `${step.button}${button}` : `${step.button} ${button}`;
         step.command = command;
         const numericResult = Number.parseFloat(String(result).replaceAll(',', ''));
@@ -339,26 +331,22 @@ class HP12cCalculator extends CalculatorEngine {
         const prefix = (index, value) => `<div class="register-item"><span class="register-label">${index < 10 ? 'R' : '.'}${index % 10}:</span><span>${this.formatNumber(value)}</span></div>`;
         container.innerHTML = this.memory.map((value, index) => prefix(index, value)).join('');
         const group = document.getElementById('storage-register-group');
-        if (group) group.style.display = this.registersPanelEnabled
-            && !this.storagePanelHiddenByUser
-            && this.memory.some(value => value !== 0) ? 'block' : 'none';
-    }
-
-    autoShowMemoryPanel() {
-        if (this.registersPanelEnabled) this.renderStorageRegisters();
+        if (group) group.style.display = this.registersPanelEnabled ? 'block' : 'none';
     }
 
     toggleStorageRegisters() {
-        this.registersPanelEnabled = true;
-        this.storagePanelHiddenByUser = !this.storagePanelHiddenByUser;
-        this.saveSetting('hp12c_debug_showRegisters', 'true');
-        document.getElementById('registers-container-storage')?.style?.setProperty('display', '');
+        this.registersPanelEnabled = !this.registersPanelEnabled;
+        this.saveSetting('hp12c_debug_showRegisters', String(this.registersPanelEnabled));
+        const container = document.getElementById('registers-container-storage');
+        if (container) container.style.display = this.registersPanelEnabled ? '' : 'none';
         this.renderStorageRegisters();
     }
 
     showMemory() {
         this.registersPanelEnabled = true;
-        this.storagePanelHiddenByUser = false;
+        this.saveSetting('hp12c_debug_showRegisters', 'true');
+        const container = document.getElementById('registers-container-storage');
+        if (container) container.style.display = '';
         this.renderStorageRegisters();
         this.updateDisplay();
     }
@@ -373,17 +361,6 @@ class HP12cCalculator extends CalculatorEngine {
     toggleStackDebug() {
         const panel = document.getElementById('xy-debug');
         if (panel) panel.style.display = panel.style.display === 'none' ? 'flex' : 'none';
-    }
-
-    pause() { this.execute('PSE'); }
-    backStep() { this.execute('BST'); }
-    gotoLine() { this.execute('GTO'); }
-    programMode() { this.programMode = !this.programMode; return this.execute('PRGM'); }
-
-    setX(value, options) {
-        const outcome = super.setX(value, options);
-        this.justCalculated = true;
-        return outcome;
     }
 }
 

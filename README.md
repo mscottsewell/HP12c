@@ -60,9 +60,9 @@ See [FUNCTIONS.md](FUNCTIONS.md) for the function reference and
 
 ## Vercel deployment
 
-Create a **new** project named `amycalc-hp12c` in the `PFPSuccess` team
-(`pfps-uccess`). The existing `amycalc` project and original GitHub Pages site
-are separate and should not be replaced.
+Production uses the `amycalc-hp12c` project in the `PFPSuccess` team
+(`pfps-uccess`). The separate `amycalc` project and original GitHub Pages site
+are not replaced. To link this worktree and deploy:
 
 ```powershell
 npx vercel link --yes --project amycalc-hp12c --scope pfps-uccess
@@ -70,10 +70,8 @@ npx vercel deploy --prod --scope pfps-uccess
 ```
 
 `vercel.json` selects `npm run build` and `dist`; no environment variables or
-backend services are required. Git integration can be configured once the
-modernized source is merged into the intended production branch. Until then,
-deploy explicitly from this worktree rather than linking production to the
-README-only `main` branch.
+backend services are required. Manual deployment uses this worktree's contents;
+if enabling Git integration, select the intended production branch.
 
 HTML, the manifest, and the service worker revalidate; fingerprinted runtime
 assets have long-lived immutable HTTP caches. The service worker precaches the

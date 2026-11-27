@@ -24,17 +24,24 @@ The HP12c uses five financial registers for Time Value of Money calculations:
 - **PMT**: Payment per period
 - **FV**: Future Value
 
+In the formulas below, `i` is the per-period rate as a decimal, and `B` is
+`1+i` in BEGIN mode or `1` in END mode. For a zero rate, the linear relation
+`PV + PMT × n + FV = 0` applies.
+
 #### calculateN()
 **Purpose**: Calculate the number of periods needed for an investment or loan.
 
 **Formula**:
 ```
 When i ≠ 0:
-n = ln((PMT - FV×i) / (PV×i + PMT)) / ln(1 + i)
+A = PMT × B
+n = ceil(ln((A - FV×i) / (PV×i + A)) / ln(1 + i))
 
 When i = 0:
-n = -(PV + FV) / PMT
+n = ceil(-(PV + FV) / PMT)
 ```
+
+Incompatible cash flows are reported as an error instead of a period count.
 
 **Example**: How long to pay off a $10,000 loan at 1% monthly with $300 payments?
 ```
@@ -42,7 +49,7 @@ n = -(PV + FV) / PMT
 1 i
 300 CHS PMT
 0 FV
-n → 39.52 months
+n → 41 months (40.75 before rounding up)
 ```
 
 #### calculateI()
@@ -50,7 +57,7 @@ n → 39.52 months
 
 **Method**: Iteratively solves the TVM equation by adjusting the interest rate until:
 ```
-PV + PMT × ((1-(1+i)^-n)/(i)) + FV/(1+i)^n = 0
+PV + PMT × B × ((1-(1+i)^-n)/i) + FV/(1+i)^n = 0
 ```
 
 **Example**: What's the monthly rate on a $10,000 loan with $300 payments over 40 months?
@@ -59,7 +66,7 @@ PV + PMT × ((1-(1+i)^-n)/(i)) + FV/(1+i)^n = 0
 10000 PV
 300 CHS PMT
 0 FV
-i → 1.0% per month
+i → approximately 0.9209% per month
 ```
 
 #### calculatePV()
@@ -67,7 +74,7 @@ i → 1.0% per month
 
 **Formula**:
 ```
-PV = PMT × ((1 - (1+i)^-n) / i) + FV / (1+i)^n
+PV = -(PMT × B × ((1 - (1+i)^-n) / i) + FV / (1+i)^n)
 ```
 
 #### calculatePMT()
@@ -75,7 +82,7 @@ PV = PMT × ((1 - (1+i)^-n) / i) + FV / (1+i)^n
 
 **Formula**:
 ```
-PMT = (PV × i × (1+i)^n + FV × i) / ((1+i)^n - 1)
+PMT = -(PV × i × (1+i)^n + FV × i) / (((1+i)^n - 1) × B)
 ```
 
 **Example**: Monthly payment on $100,000 mortgage at 6% annual (0.5% monthly) for 30 years?
@@ -92,7 +99,7 @@ PMT → -$599.55
 
 **Formula**:
 ```
-FV = -PV × (1+i)^n - PMT × (((1+i)^n - 1) / i)
+FV = -PV × (1+i)^n - PMT × B × (((1+i)^n - 1) / i)
 ```
 
 ---
@@ -249,7 +256,7 @@ Price = PV(coupons) + PV(redemption)
 - PMT: Coupon payment per period
 - FV: Face value (redemption value)
 
-**Returns**: Bond price as % of par
+**Returns**: Bond price in the same units as the coupon payment and face value
 
 **Example**: 10-period bond, 5% coupon ($50/period), $1000 face, 6% yield
 ```
@@ -447,13 +454,10 @@ f IRR → 8.9%
 
 ## Testing
 
-Open `test-functions.html` in a web browser to run automated tests for all implemented functions. The test suite validates:
+Run `npm test -- --runInBand` to execute the automated test suite. It validates:
 - Financial TVM calculations
 - Statistical regression and means
-- Date arithmetic
-- Bond pricing and yields
-- All depreciation methods
-- Amortization schedules
+- Date arithmetic and amortization
 - NPV and IRR calculations
 
 ---

@@ -16,14 +16,14 @@ The following programming features from the physical HP-12C are not currently im
    - `GSB` (Go Subroutine)
    - `RTN` (Return from subroutine)
 
-2. **Conditional Operations**
-   - `x≤y` (Test if X less than or equal to Y)
-   - `x=0` (Test if X equals zero)
-   - `x>y` (Test if X greater than Y)  
-   - `x≠0` (Test if X not equal to zero)
+2. **Conditional Program Execution**
+   - `x≤y` and `x=0` report comparison results in the step recorder, but cannot
+     control program execution.
+   - `x>y` and `x≠0` are not available as calculator commands.
 
 3. **Program Memory Management**
-   - `MEM` key to view available memory
+   - `MEM` does not report available program memory; `g MEM` shows storage
+     register values instead
    - Dynamic allocation between program steps and storage registers
 
 ### Rationale

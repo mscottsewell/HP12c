@@ -43,6 +43,154 @@ describe('Calculator engine boundary', () => {
         expect(engine.getX()).toBe(5);
     });
 
+    test.each([
+        ['swap', engine => {
+            press(engine, 'xy', 'x↔y');
+            press(engine, 'xy', 'x↔y');
+        }],
+        ['roll', engine => {
+            for (let index = 0; index < 4; index++) press(engine, 'roll', 'R↓');
+        }]
+    ])('%s preserves a number being entered and starts a fresh entry afterward', (name, moveStack) => {
+        const engine = new CalculatorEngine();
+        enter(engine, 2);
+        press(engine, 'enter', 'ENTER');
+        enter(engine, 3);
+        moveStack(engine);
+        expect(engine.getX()).toBe(3);
+        enter(engine, 4);
+        expect(press(engine, 'plus', '+').value).toBe(7);
+    });
+
+    test.each([false, true])('storing an entered value preserves X (arithmetic: %s)', arithmetic => {
+        const engine = new CalculatorEngine();
+        enter(engine, 5);
+        press(engine, 'sto', 'STO');
+        if (arithmetic) press(engine, 'plus', '+');
+        enter(engine, 1);
+        enter(engine, 2);
+        expect(press(engine, 'plus', '+').value).toBe(7);
+        expect(engine.memory[1]).toBe(5);
+    });
+
+    test('recalling memory and LASTx preserves the number being entered', () => {
+        const memory = new CalculatorEngine();
+        enter(memory, 5);
+        press(memory, 'sto', 'STO');
+        enter(memory, 1);
+        enter(memory, 3);
+        press(memory, 'rcl', 'RCL');
+        enter(memory, 1);
+        expect(press(memory, 'plus', '+').value).toBe(8);
+
+        const lastX = new CalculatorEngine();
+        enter(lastX, 2);
+        press(lastX, 'enter', 'ENTER');
+        enter(lastX, 3);
+        press(lastX, 'plus', '+');
+        enter(lastX, 4);
+        press(lastX, 'enter', 'LSTx', 'g', 'ENTER');
+        expect(press(lastX, 'plus', '+').value).toBe(7);
+    });
+
+    test('changing display precision preserves the entered value at full precision', () => {
+        const engine = new CalculatorEngine();
+        enter(engine, '12.345');
+        press(engine, 'f', 'f');
+        enter(engine, 2);
+        expect(engine.display).toBe('12.35');
+        expect(engine.getX()).toBeCloseTo(12.345, 10);
+        enter(engine, 1);
+        expect(press(engine, 'plus', '+').value).toBeCloseTo(13.345, 10);
+    });
+
+    test('changing precision finalizes a typed scientific-notation value', () => {
+        const engine = new CalculatorEngine();
+        enter(engine, 2);
+        press(engine, 'eex', 'EEX');
+        press(engine, 'chs', 'CHS');
+        enter(engine, 3);
+        press(engine, 'f', 'f');
+        enter(engine, 4);
+        expect(engine.getX()).toBeCloseTo(0.002, 10);
+        expect(engine.display).toBe('0.0020');
+    });
+
+    test('days between uses the second date as typed', () => {
+        const engine = new CalculatorEngine();
+        enter(engine, '1.152024');
+        press(engine, 'enter', 'ENTER');
+        enter(engine, '3.202024');
+        expect(press(engine, 'eex', 'ΔDYS', 'g', 'EEX').value).toBe(65);
+    });
+
+    test.each([1000, -1000])('calculates the original period count in BEGIN mode for PV %s', pv => {
+        const engine = new CalculatorEngine();
+        Object.assign(engine.financial, { n: 5, i: 10, pv, pmt: 0, fv: 0 });
+        engine.beginMode = true;
+        engine.calculatePMT();
+        engine.n = 0;
+        expect(engine.calculateN().value).toBe(5);
+    });
+
+    test.each([
+        [false, 0.01, 12],
+        [true, 0.0001, 360],
+        [false, 0.000001, 5],
+        [false, 5, 360]
+    ])('round-trips an integer period count (BEGIN %s, rate %s, periods %s)', (beginMode, i, n) => {
+        const engine = new CalculatorEngine();
+        Object.assign(engine.financial, { n, i, pv: 1000, pmt: 0, fv: 0 });
+        engine.beginMode = beginMode;
+        engine.calculatePMT();
+        engine.n = 0;
+        expect(engine.calculateN().value).toBe(n);
+    });
+
+    test.each([
+        [0, 1000.00000001, -100, 11],
+        [0.01, 1000, -83.38750923557974, 13]
+    ])('rounds up a genuinely fractional period count at rate %s', (i, pv, pmt, expected) => {
+        const engine = new CalculatorEngine();
+        Object.assign(engine.financial, { n: 0, i, pv, pmt, fv: 0 });
+        expect(engine.calculateN().value).toBe(expected);
+    });
+
+    test.each([
+        [1, -50],
+        [0, 0],
+        [-100, -100]
+    ])('reports an unsolvable period calculation (rate %s, payment %s)', (i, pmt) => {
+        const engine = new CalculatorEngine();
+        Object.assign(engine.financial, { n: 12, i, pv: 10000, pmt, fv: 0 });
+        const outcome = engine.calculateN();
+        expect(outcome.status).toBe('invalid-input');
+        expect(engine.display).toBe('Error');
+        expect(engine.n).toBe(12);
+    });
+
+    test.each([
+        [1000, -576.1904761904761],
+        [-1000, 576.1904761904761]
+    ])('amortization reduces the balance for PV %s', (pv, pmt) => {
+        const engine = new CalculatorEngine();
+        Object.assign(engine.financial, { n: 2, i: 10, pv, pmt, fv: 0 });
+        engine.stack = [2, 1, 0, 0];
+        expect(engine.amortization().value).toBeCloseTo(1000, 8);
+        expect(engine.stack[1]).toBeCloseTo(152.3809523809523, 8);
+        expect(engine.stack[2]).toBeCloseTo(0, 8);
+    });
+
+    test('amortization in BEGIN mode does not charge interest on the first payment', () => {
+        const engine = new CalculatorEngine();
+        Object.assign(engine.financial, { n: 2, i: 10, pv: 1000, pmt: -523.8095238095237, fv: 0 });
+        engine.beginMode = true;
+        engine.stack = [2, 1, 0, 0];
+        expect(engine.amortization().value).toBeCloseTo(1000, 8);
+        expect(engine.stack[1]).toBeCloseTo(47.61904761904762, 8);
+        expect(engine.stack[2]).toBeCloseTo(0, 8);
+    });
+
     test('financial commands calculate on a fresh display and store entered values', () => {
         const engine = new CalculatorEngine();
         engine.financial = { n: 10, i: 8, pv: -5000, pmt: 0, fv: 10000 };

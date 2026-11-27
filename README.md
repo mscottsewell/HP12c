@@ -34,6 +34,8 @@ there is no framework migration.
 - TVM, cash flows, NPV/IRR, bonds, amortization, and depreciation.
 - Statistics, regression, percentages, and date arithmetic.
 - Calculation steps, shifted-key highlighting, register visibility, and FAQ examples.
+- AmyCalc's workbench colors and bell-tower identity frame the original HP-12C
+  artwork, including its orange and blue shift functions.
 - Persistent decimal precision, installable PWA, and offline runtime assets after
   a successful service worker installation.
 

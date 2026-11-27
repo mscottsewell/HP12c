@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="A fully functional HP 12C financial calculator simulator for iOS and web">
-    <meta name="theme-color" content="#004262">
+    <meta name="theme-color" content="#f5f6f8">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,7 +23,12 @@
     <link rel="preload" as="image" href="Assets/AmyCalc_HP_12c_Background.png">
 </head>
 <body>
-    <div class="container">
+    <header class="workbench-header">
+        <img src="Assets/college-logo.svg" alt="" width="32" height="40">
+        <h1>AmyCalc</h1>
+        <span class="workbench-title">HP-12C Simulator</span>
+    </header>
+    <main class="container">
         <div class="calculator-section">
             <div class="calculator-container">
                 <!-- Calculator Display -->
@@ -201,7 +206,7 @@
                 </div>
             </section>
         </aside>
-    </div>
+    </main>
 
     <button class="support-toggle" id="support-toggle" type="button" aria-controls="support-panel" aria-expanded="false" onclick="toggleSupportPanel()">Steps &amp; FAQ</button>
     <button class="drawer-backdrop" id="drawer-backdrop" type="button" aria-label="Close calculation tools" aria-hidden="true" inert onclick="toggleSupportPanel(false)"></button>

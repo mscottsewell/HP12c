@@ -1,14 +1,18 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function createHelp(fetch) {
+function createHelp(fetch, landscape = false) {
     const elements = new Map();
+    const mediaQuery = { matches: landscape };
+    const windowListeners = new Map();
     const createElement = () => {
         const classes = new Set();
         return {
             style: {}, children: [], attributes: new Map(), textContent: '', innerHTML: '', inert: false,
             classList: {
                 contains: name => classes.has(name),
+                add: name => classes.add(name),
+                remove: name => classes.delete(name),
                 toggle(name, force) {
                     const shouldAdd = force ?? !classes.has(name);
                     if (shouldAdd) classes.add(name);
@@ -16,7 +20,17 @@ function createHelp(fetch) {
                     return shouldAdd;
                 }
             },
-            appendChild(child) { this.children.push(child); },
+            appendChild(child) {
+                if (child.parentElement) {
+                    const siblings = child.parentElement.children;
+                    siblings.splice(siblings.indexOf(child), 1);
+                }
+                child.parentElement = this;
+                this.children.push(child);
+            },
+            contains(target) {
+                return target === this || this.children.some(child => child.contains(target));
+            },
             setAttribute(name, value) { this.attributes.set(name, value); },
             focus() { this.focused = true; },
             querySelector(selector) {
@@ -31,6 +45,10 @@ function createHelp(fetch) {
     const context = vm.createContext({
         fetch,
         console: { error: jest.fn() },
+        window: {
+            matchMedia: () => mediaQuery,
+            addEventListener: (name, listener) => windowListeners.set(name, listener)
+        },
         document: {
             addEventListener: jest.fn(),
             getElementById(id) {
@@ -49,7 +67,16 @@ function createHelp(fetch) {
         }
     });
     vm.runInContext(fs.readFileSync(require.resolve('./help.js'), 'utf8'), context);
-    return { context, elements };
+    return {
+        context, elements,
+        initialize() {
+            context.document.addEventListener.mock.calls.find(([name]) => name === 'DOMContentLoaded')[1]();
+        },
+        resize(matches) {
+            mediaQuery.matches = matches;
+            windowListeners.get('resize')();
+        }
+    };
 }
 
 const data = {
@@ -82,6 +109,49 @@ test('support drawer updates its accessible and inert state when opened and clos
     expect(backdrop.inert).toBe(true);
     expect(calculator.inert).toBe(false);
     expect(toggle.focused).toBe(true);
+});
+
+test('FAQ sits under the calculator normally and moves into the landscape drawer without losing its state', () => {
+    const { context, elements, initialize, resize } = createHelp(jest.fn());
+    initialize();
+    const help = elements.get('help-section');
+    const calculatorPanel = elements.get('calculator-panel');
+    const panel = elements.get('support-panel');
+    expect(help.parentElement).toBe(calculatorPanel);
+    expect(panel.inert).toBe(false);
+
+    context.toggleFAQ();
+    resize(true);
+    expect(help.parentElement).toBe(panel);
+    expect(calculatorPanel.children).not.toContain(help);
+    expect(panel.inert).toBe(true);
+    expect(elements.get('help-content').style.display).toBe('block');
+
+    context.toggleSupportPanel(true);
+    resize(false);
+    expect(help.parentElement).toBe(calculatorPanel);
+    expect(panel.children).not.toContain(help);
+    expect(panel.inert).toBe(false);
+    expect(panel.classList.contains('is-open')).toBe(false);
+    expect(elements.get('help-content').style.display).toBe('block');
+});
+
+test('landscape starts with FAQ in the drawer and moving focused help into a closed drawer focuses its toggle', () => {
+    const { context, elements, initialize, resize } = createHelp(jest.fn(), true);
+    initialize();
+    const help = elements.get('help-section');
+    const panel = elements.get('support-panel');
+    expect(help.parentElement).toBe(panel);
+    expect(panel.inert).toBe(true);
+
+    resize(false);
+    const faqButton = context.document.getElementById('faq-btn');
+    help.appendChild(faqButton);
+    context.document.activeElement = faqButton;
+    resize(false);
+    expect(faqButton.focused).not.toBe(true);
+    resize(true);
+    expect(elements.get('support-toggle').focused).toBe(true);
 });
 
 test('FAQ is lazy, shares in-flight requests, and renders the latest selected category', async () => {

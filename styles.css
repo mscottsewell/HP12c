@@ -86,9 +86,18 @@ body {
     gap: 20px;
 }
 
+.calculator-panel {
+    flex: 2;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    align-self: flex-start;
+}
+
 /* Calculator Section */
 .calculator-section {
-    flex: 2;
+    flex: none;
     background: var(--workbench-surface);
     border: 1px solid var(--workbench-border);
     border-radius: 10px;
@@ -649,8 +658,9 @@ body {
         padding: 15px;
     }
 
-    .calculator-section {
+    .calculator-panel {
         flex: none;
+        width: 100%;
     }
 
     .support-panel {
@@ -707,6 +717,10 @@ body {
         padding: max(6px, env(safe-area-inset-top)) max(54px, calc(env(safe-area-inset-right) + 48px)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
         gap: 0;
         flex-direction: row;
+    }
+
+    .calculator-panel {
+        display: contents;
     }
 
     .calculator-section {

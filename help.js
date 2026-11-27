@@ -58,8 +58,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const panel = document.getElementById('support-panel');
     const toggle = document.getElementById('support-toggle');
     const backdrop = document.getElementById('drawer-backdrop');
+    const calculatorPanel = document.getElementById('calculator-panel');
+    const helpSection = document.querySelector('.help-section');
     const landscapePhone = window.matchMedia('(orientation: landscape) and (max-width: 900px) and (max-height: 500px)');
     const syncDrawerState = () => {
+        const focusedHelpControl = helpSection.contains(document.activeElement) ? document.activeElement : null;
         if (landscapePhone.matches && !panel.classList.contains('is-open')) {
             panel.inert = true;
             panel.setAttribute('aria-hidden', 'true');
@@ -74,6 +77,15 @@ document.addEventListener('DOMContentLoaded', () => {
             backdrop.inert = true;
             backdrop.setAttribute('aria-hidden', 'true');
             document.querySelector('.calculator-section').inert = false;
+        }
+
+        const helpParent = landscapePhone.matches ? panel : calculatorPanel;
+        if (helpSection.parentElement !== helpParent) {
+            helpParent.appendChild(helpSection);
+            if (focusedHelpControl) {
+                if (panel.inert && landscapePhone.matches) toggle.focus();
+                else focusedHelpControl.focus();
+            }
         }
     };
 

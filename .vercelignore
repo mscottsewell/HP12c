@@ -1,0 +1,8 @@
+.env*
+.github
+Assets/*.pdn
+Assets/hp12c_web.png
+*.test.js
+README.md
+FUNCTIONS.md
+KNOWN_LIMITATIONS.md

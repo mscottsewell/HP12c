@@ -1,0 +1,33 @@
+{
+  "name": "amycalc-hp12c",
+  "version": "1.0.0",
+  "description": "A classroom HP12c simulator with RPN calculations, recorded keystrokes, and practice examples.",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "calculator.js",
+  "scripts": {
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "build": "node scripts/build.mjs",
+    "start": "http-server -p 8080 -c-1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mscottsewell/AmyCalc-HP12c.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/mscottsewell/AmyCalc-HP12c/issues"
+  },
+  "homepage": "https://github.com/mscottsewell/AmyCalc-HP12c#readme",
+  "devDependencies": {
+    "esbuild": "^0.27.0",
+    "http-server": "^14.1.1",
+    "jest": "^30.2.0"
+  }
+}

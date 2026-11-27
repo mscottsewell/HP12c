@@ -103,13 +103,16 @@ FV = -PV × (1+i)^n - PMT × (((1+i)^n - 1) / i)
 - **Σ+**: Add data point (x in X register, y in Y register)
 - **Σ-**: Remove data point
 
-The calculator maintains six statistical registers:
-- R₁₁: n (count of data points)
-- R₁₂: Σx (sum of x values)
-- R₁₃: Σy (sum of y values)
-- R₁₄: Σx² (sum of x squared)
-- R₁₅: Σy² (sum of y squared)
-- R₁₆: Σxy (sum of x times y)
+The calculator maintains six dedicated statistical aggregates:
+- n (count of data points)
+- Σx (sum of x values)
+- Σy (sum of y values)
+- Σx² (sum of x squared)
+- Σy² (sum of y squared)
+- Σxy (sum of x times y)
+
+These aggregates are independent of the 20 user storage registers, so statistics
+cannot overwrite values stored with `STO`.
 
 ### meanWeighted()
 **Purpose**: Calculate weighted mean (as used by the FAQ “Weighted Average” example).

@@ -3,6 +3,7 @@ const urlsToCache = [
   './',
   './index.html',
   './styles.css',
+  './calculator-engine.js',
   './calculator.js',
   './help.js',
   './faq-data.json',

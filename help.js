@@ -135,21 +135,6 @@ function backToCategoryMenu() {
     showCategoryMenu();
 }
 
-function toggleHelp(mode) {
-    // Deprecated - kept for compatibility if needed
-    toggleFAQ();
-}
-
-function showHelpDefault() {
-    // Deprecated - replaced by category menu
-    showCategoryMenu();
-}
-
-function showExamplesMenu() {
-    // Deprecated - replaced by category menu
-    showCategoryMenu();
-}
-
 async function showCategory(categoryKey) {
     const request = ++categoryRequest;
     currentCategoryKey = categoryKey;

@@ -17,7 +17,9 @@ test('production build fingerprints references and precaches only existing runti
         if (!url.startsWith('https://')) expect(fs.existsSync(path.join(dist, url))).toBe(true);
     }
     expect(html).toMatch(/defer src="calculator\.[0-9a-f]{16}\.js"/);
-    expect(html).not.toMatch(/\?v=|calculator-core/);
+    expect(html).toMatch(/defer src="calculator-engine\.[0-9a-f]{16}\.js"/);
+    expect(html.indexOf('calculator-engine.')).toBeLessThan(html.indexOf('calculator.', 20));
+    expect(html).not.toMatch(/\?v=/);
     expect(fs.existsSync(path.join(dist, 'package.json'))).toBe(false);
     const helpFile = fs.readdirSync(dist).find(name => /^help\..*\.js$/.test(name));
     expect(fs.readFileSync(path.join(dist, helpFile), 'utf8')).toMatch(/faq-data\.[0-9a-f]{16}\.json/);

@@ -260,6 +260,20 @@ describe('Integration Tests', () => {
     });
 
     describe('RPN Stack Behavior', () => {
+        test('CLx starts a new recorded calculation without clearing the lower stack', () => {
+            calc.setX(5);
+            calc.stack[1] = 8;
+            calc.steps = [{ number: 1, button: '5', command: '5', description: '', result: '5.0000' }];
+            calc.stepCounter = 1;
+            calc.handleButtonPress({
+                dataset: { key: 'clx', primary: 'CLx', f: 'REG', g: 'x=0' },
+                classList: { add() {}, remove() {} }
+            });
+            expect(calc.steps).toEqual([]);
+            expect(calc.stepCounter).toBe(0);
+            expect(calc.stack).toEqual([0, 8, 0, 0]);
+        });
+
         test('Stack lift after operations', () => {
             // Enter 1, 2, 3, 4 into stack
             calc.setX(1);

@@ -13,7 +13,7 @@ const replacements = new Map();
 
 // Keep classic-script global names so existing inline classroom controls still work.
 for (const file of [
-  'faq-data.json', 'styles.css', 'calculator.js', 'help.js',
+  'faq-data.json', 'styles.css', 'calculator-engine.js', 'calculator.js', 'help.js',
   'Assets/AmyCalc_HP_12c_Background.png', 'Assets/college-logo.svg',
   'Assets/icon-192.png', 'Assets/icon-512.png'
 ]) {

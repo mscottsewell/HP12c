@@ -46,8 +46,10 @@ Programming capabilities may be added in future versions based on user demand.
 
 ### Continuous Memory
 
-- The simulator saves state to browser localStorage rather than battery-backed RAM
-- Settings persist across browser sessions but are isolated per-browser
+- The simulator saves display and debug settings to browser localStorage rather
+  than providing battery-backed continuous register state.
+- Stored settings persist across browser sessions but are isolated per browser;
+  calculator registers reset when the page is reloaded.
 
 ### Performance
 

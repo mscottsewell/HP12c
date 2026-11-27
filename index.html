@@ -17,6 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
+    <script defer src="calculator-engine.js"></script>
     <script defer src="calculator.js"></script>
     <script defer src="help.js"></script>
     <!-- Preload large calculator background to reduce perceived render delay -->
@@ -192,7 +193,7 @@
 
                     <div id="help-example-list" class="help-example-list-view" style="display: none;">
                         <div class="help-header-row">
-                            <button class="help-back-arrow" aria-label="Back to categories" onclick="showExamplesMenu()">←</button>
+                            <button class="help-back-arrow" aria-label="Back to categories" onclick="showCategoryMenu()">←</button>
                             <h3 id="category-title"></h3>
                         </div>
                         <div id="example-buttons"></div>

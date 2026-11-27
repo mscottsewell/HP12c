@@ -50,8 +50,8 @@ See [FUNCTIONS.md](FUNCTIONS.md) for the function reference and
 
 | File | Purpose |
 | --- | --- |
-| `calculator.js` | Browser calculator state, calculations, and step recorder |
-| `calculator-core.js` | Existing independently tested pure calculation functions; not loaded by the UI |
+| `calculator-engine.js` | DOM-free calculator state machine, command registry, and financial implementation |
+| `calculator.js` | Browser adapter for keystrokes, settings, display, and calculation history |
 | `help.js`, `faq-data.json` | FAQ UI and editable practice content |
 | `index.html`, `styles.css`, `Assets` | Existing layout, appearance, and artwork |
 | `service-worker.js`, `manifest.json` | Offline behavior and installation metadata |
@@ -84,15 +84,19 @@ Externally hosted Google Fonts are not guaranteed offline.
 
 ## Modernization notes
 
-Scripts are deferred instead of blocking HTML parsing. FAQ data is loaded once
+Scripts are deferred instead of blocking HTML parsing. The production calculator
+uses one pure engine for all commands and a separate browser adapter for display,
+history, storage, and DOM updates. Unsupported commands are reported explicitly,
+and iterative financial solvers report non-convergence instead of returning a
+success-shaped guess. FAQ data is loaded once
 on demand, concurrent requests share a promise, and failures show a retry
 control. Browser storage failures are logged without preventing calculator use;
 invalid saved precision cannot crash startup. Browser zoom, visible keyboard
 focus, screen-reader key labels, a live display, keyboard-operable example
 expansion, and reduced-motion preferences are supported.
 
-No financial formulas were changed. Remaining calculator/UI separation is a
-future incremental refactor, not a claim that this release rewrites the engine.
+No framework migration is required. The engine can be constructed and tested
+without browser globals, while the visible calculator remains a static PWA.
 
 ## Disclaimer
 

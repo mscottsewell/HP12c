@@ -26,6 +26,61 @@ let currentCategoryKey = null;
 let helpExpanded = false;
 let categoryRequest = 0;
 
+function toggleSupportPanel(open) {
+    const panel = document.getElementById('support-panel');
+    const toggle = document.getElementById('support-toggle');
+    const backdrop = document.getElementById('drawer-backdrop');
+    const calculator = document.querySelector('.calculator-section');
+    if (!panel || !toggle || !backdrop || !calculator) return;
+
+    const isOpen = typeof open === 'boolean' ? open : !panel.classList.contains('is-open');
+    panel.classList.toggle('is-open', isOpen);
+    panel.setAttribute('aria-hidden', String(!isOpen));
+    panel.inert = !isOpen;
+    toggle.setAttribute('aria-expanded', String(isOpen));
+    backdrop.classList.toggle('is-open', isOpen);
+    backdrop.setAttribute('aria-hidden', String(!isOpen));
+    backdrop.inert = !isOpen;
+    calculator.inert = isOpen;
+    toggle.textContent = isOpen ? 'Close' : 'Steps & FAQ';
+
+    if (isOpen) panel.querySelector('h2')?.focus();
+    else toggle.focus();
+}
+
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && document.getElementById('support-panel')?.classList.contains('is-open')) {
+        toggleSupportPanel(false);
+    }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    const panel = document.getElementById('support-panel');
+    const toggle = document.getElementById('support-toggle');
+    const backdrop = document.getElementById('drawer-backdrop');
+    const landscapePhone = window.matchMedia('(orientation: landscape) and (max-width: 900px) and (max-height: 500px)');
+    const syncDrawerState = () => {
+        if (landscapePhone.matches && !panel.classList.contains('is-open')) {
+            panel.inert = true;
+            panel.setAttribute('aria-hidden', 'true');
+            backdrop.inert = true;
+            backdrop.setAttribute('aria-hidden', 'true');
+        } else if (!landscapePhone.matches) {
+            if (panel.classList.contains('is-open')) toggleSupportPanel(false);
+            panel.inert = false;
+            panel.setAttribute('aria-hidden', 'false');
+            toggle.setAttribute('aria-expanded', 'false');
+            toggle.textContent = 'Steps & FAQ';
+            backdrop.inert = true;
+            backdrop.setAttribute('aria-hidden', 'true');
+            document.querySelector('.calculator-section').inert = false;
+        }
+    };
+
+    syncDrawerState();
+    window.addEventListener('resize', syncDrawerState);
+});
+
 function toggleFAQ() {
     const helpContent = document.getElementById('help-content');
     const helpSection = document.querySelector('.help-section');

@@ -7,7 +7,7 @@
   "display": "standalone",
   "background_color": "#004262",
   "theme_color": "#004262",
-  "orientation": "any",
+  "orientation": "landscape",
   "icons": [
     {
       "src": "Assets/college-logo.svg",

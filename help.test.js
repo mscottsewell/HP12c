@@ -3,17 +3,47 @@ const vm = require('node:vm');
 
 function createHelp(fetch) {
     const elements = new Map();
-    const createElement = () => ({
-        style: {}, children: [], textContent: '', innerHTML: '',
-        appendChild(child) { this.children.push(child); }
-    });
+    const createElement = () => {
+        const classes = new Set();
+        return {
+            style: {}, children: [], attributes: new Map(), textContent: '', innerHTML: '', inert: false,
+            classList: {
+                contains: name => classes.has(name),
+                toggle(name, force) {
+                    const shouldAdd = force ?? !classes.has(name);
+                    if (shouldAdd) classes.add(name);
+                    else classes.delete(name);
+                    return shouldAdd;
+                }
+            },
+            appendChild(child) { this.children.push(child); },
+            setAttribute(name, value) { this.attributes.set(name, value); },
+            focus() { this.focused = true; },
+            querySelector(selector) {
+                if (selector === 'h2') {
+                    if (!this.heading) this.heading = createElement();
+                    return this.heading;
+                }
+                return null;
+            }
+        };
+    };
     const context = vm.createContext({
         fetch,
         console: { error: jest.fn() },
         document: {
+            addEventListener: jest.fn(),
             getElementById(id) {
                 if (!elements.has(id)) elements.set(id, createElement());
                 return elements.get(id);
+            },
+            querySelector(selector) {
+                if (selector === '.calculator-section' || selector === '.help-section') {
+                    const id = selector.slice(1);
+                    if (!elements.has(id)) elements.set(id, createElement());
+                    return elements.get(id);
+                }
+                return null;
             },
             createElement
         }
@@ -26,6 +56,33 @@ const data = {
     tvm: { title: 'Time Value of Money', examples: [{ name: 'Loan payment' }] },
     math: { title: 'Math', examples: [{ name: 'Addition' }] }
 };
+
+test('support drawer updates its accessible and inert state when opened and closed', () => {
+    const { context, elements } = createHelp(jest.fn());
+    context.toggleSupportPanel(true);
+    const panel = elements.get('support-panel');
+    const toggle = elements.get('support-toggle');
+    const backdrop = elements.get('drawer-backdrop');
+    const calculator = elements.get('calculator-section');
+
+    expect(panel.classList.contains('is-open')).toBe(true);
+    expect(panel.attributes.get('aria-hidden')).toBe('false');
+    expect(panel.inert).toBe(false);
+    expect(toggle.attributes.get('aria-expanded')).toBe('true');
+    expect(toggle.textContent).toBe('Close');
+    expect(backdrop.inert).toBe(false);
+    expect(calculator.inert).toBe(true);
+    expect(panel.heading.focused).toBe(true);
+
+    context.toggleSupportPanel(false);
+    expect(panel.classList.contains('is-open')).toBe(false);
+    expect(panel.inert).toBe(true);
+    expect(toggle.attributes.get('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toBe('Steps & FAQ');
+    expect(backdrop.inert).toBe(true);
+    expect(calculator.inert).toBe(false);
+    expect(toggle.focused).toBe(true);
+});
 
 test('FAQ is lazy, shares in-flight requests, and renders the latest selected category', async () => {
     let finish;

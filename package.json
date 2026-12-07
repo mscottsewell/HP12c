@@ -16,15 +16,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mscottsewell/AmyCalc-HP12c.git"
+    "url": "git+https://github.com/mscottsewell/HP12c.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/mscottsewell/AmyCalc-HP12c/issues"
+    "url": "https://github.com/mscottsewell/HP12c/issues"
   },
-  "homepage": "https://github.com/mscottsewell/AmyCalc-HP12c#readme",
+  "homepage": "https://github.com/mscottsewell/HP12c#readme",
   "devDependencies": {
     "esbuild": "^0.27.0",
     "http-server": "^14.1.1",

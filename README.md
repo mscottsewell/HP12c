@@ -2,7 +2,7 @@
 
 A free, web-based **HP-12C financial calculator built for teaching**. Every key you press is written to a **Calculation Steps** list, so students can see exactly what was entered and repeat the same keystrokes on their own physical HP-12C.
 
-**Use it now: [amycalc-hp12c.vercel.app](https://amycalc-hp12c.vercel.app)**, or open the [GitHub Pages site](https://mscottsewell.github.io/HP12c/). It runs in any modern browser on a classroom projector, laptop, tablet, or phone, with nothing to install.
+**Use it now: [amycalc-hp12c.vercel.app](https://amycalc-hp12c.vercel.app)**. It runs in any modern browser on a classroom projector, laptop, tablet, or phone, with nothing to install.
 
 ![AmyCalc HP-12C on a classroom screen: a mortgage payment of -1,264.14 with the five recorded keystroke steps, starting with g END, beside the calculator](docs/screenshots/desktop-classroom.png)
 

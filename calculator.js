@@ -7,7 +7,7 @@ class HP12cCalculator extends CalculatorEngine {
         const storedPrecision = HP12cCalculator.readSetting('hp12c_displayDecimals');
         const displayDecimals = storedPrecision !== null && /^[0-9]$/.test(storedPrecision)
             ? Number(storedPrecision)
-            : 4;
+            : 2;
         super({ displayDecimals });
 
         this.registersPanelEnabled = HP12cCalculator.readSetting('hp12c_debug_showRegisters') === 'true';
@@ -70,7 +70,7 @@ class HP12cCalculator extends CalculatorEngine {
         if (outcome.command === 'precision') {
             this.saveSetting('hp12c_displayDecimals', String(this.displayDecimals));
             this.reformatSteps();
-        } else if (!outcome.modifier) {
+        } else if (!outcome.modifier && outcome.command !== 'clear-error') {
             this.recordOutcome(key, metadata, outcome, previousDisplay, wasNewNumber);
         }
 
@@ -133,12 +133,19 @@ class HP12cCalculator extends CalculatorEngine {
         }
 
         if (outcome.status === 'not-converged' || outcome.status === 'invalid-input') {
-            this.addStep(displayButton, command, 'Error', outcome.message || 'The calculation did not produce a valid result');
+            if (command === 'RCL') this.pendingHistoryCommand = null;
+            this.addStep(displayButton, command, this.display, outcome.message || 'The calculation did not produce a valid result');
             this.lastStepWasNumber = false;
             return;
         }
 
         if (definition?.kind === 'mode' || definition?.kind === 'clear' || outcome.test) {
+            if (command === 'C') {
+                this.pendingHistoryCommand = null;
+                this.addStep('STO EEX', command, this.compoundOddPeriod ? 'C on' : 'C off');
+                this.lastStepWasNumber = false;
+                return;
+            }
             this.addStep(displayButton, command, outcome.test ? String(outcome.value).toUpperCase() : previousDisplay);
             this.lastStepWasNumber = false;
             return;
@@ -297,6 +304,7 @@ class HP12cCalculator extends CalculatorEngine {
         document.getElementById('g-indicator')?.classList.toggle('active', this.gActive);
         document.getElementById('begin-indicator')?.classList.toggle('active', this.beginMode);
         document.getElementById('dmy-indicator')?.classList.toggle('active', this.dateFormat === 'DMY');
+        document.getElementById('c-indicator')?.classList.toggle('active', this.compoundOddPeriod);
         document.querySelectorAll('.calc-btn').forEach(button => {
             const digit = /^\d$/.test(button.dataset.key);
             button.classList.toggle('f-active', Boolean(this.fActive && button.dataset.f?.trim() && !digit));

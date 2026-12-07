@@ -16,7 +16,7 @@ function press(engine, key, command = key.toUpperCase(), shift = null, primary =
 describe('Calculator engine boundary', () => {
     test('constructs and runs without browser globals', () => {
         const engine = new CalculatorEngine();
-        expect(engine.formatNumber(0)).toBe('0.0000');
+        expect(engine.formatNumber(0)).toBe('0.00');
         expect(() => engine.press('2', { primary: '2' })).not.toThrow();
     });
 
@@ -148,9 +148,11 @@ describe('Calculator engine boundary', () => {
     });
 
     test.each([
-        [0, 1000.00000001, -100, 11],
-        [0.01, 1000, -83.38750923557974, 13]
-    ])('rounds up a genuinely fractional period count at rate %s', (i, pv, pmt, expected) => {
+        [0, 1000.4, -100, 10],
+        [0, 1000.5, -100, 11],
+        [0, 1010, -100, 11],
+        [0.01, 1000, -83.38750923557974, 12]
+    ])('rounds a fractional period count down below 0.005 and up otherwise (rate %s, PV %s)', (i, pv, pmt, expected) => {
         const engine = new CalculatorEngine();
         Object.assign(engine.financial, { n: 0, i, pv, pmt, fv: 0 });
         expect(engine.calculateN().value).toBe(expected);
@@ -165,42 +167,200 @@ describe('Calculator engine boundary', () => {
         Object.assign(engine.financial, { n: 12, i, pv: 10000, pmt, fv: 0 });
         const outcome = engine.calculateN();
         expect(outcome.status).toBe('invalid-input');
-        expect(engine.display).toBe('Error');
+        expect(engine.display).toBe('Error 5');
+        expect(engine.n).toBe(12);
+    });
+
+    test('amortizes successive payment groups through the shifted key and updates financial registers', () => {
+        const engine = new CalculatorEngine({ displayDecimals: 2 });
+        enter(engine, 12);
+        press(engine, 'n', 'n');
+        enter(engine, 1);
+        press(engine, 'i', 'i');
+        enter(engine, 10000);
+        press(engine, 'pv', 'PV');
+        press(engine, 'pmt', 'PMT');
+        expect(engine.display).toBe('-888.49');
+        enter(engine, 0);
+        press(engine, 'n', 'n');
+        enter(engine, 6);
+        press(engine, 'n', 'AMORT', 'f', 'n');
+        expect(engine.display).toBe('-480.14');
+        expect(engine.pv).toBeCloseTo(5149.20, 2);
+        expect(engine.n).toBe(6);
+        press(engine, 'xy', 'x↔y');
+        expect(engine.display).toBe('-4,850.80');
+        press(engine, 'roll', 'R↓');
+        press(engine, 'roll', 'R↓');
+        expect(engine.getX()).toBe(6);
+        press(engine, 'rcl', 'RCL');
+        expect(press(engine, 'pv', 'PV').value).toBeCloseTo(5149.20, 2);
+        press(engine, 'rcl', 'RCL');
+        expect(press(engine, 'n', 'n').value).toBe(6);
+
+        enter(engine, 6);
+        press(engine, 'n', 'AMORT', 'f', 'n');
+        expect(engine.display).toBe('-181.72');
+        press(engine, 'xy', 'x↔y');
+        expect(engine.display).toBe('-5,149.22');
+        expect(engine.pv).toBeCloseTo(-0.02, 2);
         expect(engine.n).toBe(12);
     });
 
     test.each([
-        [1000, -576.1904761904761],
-        [-1000, 576.1904761904761]
-    ])('amortization reduces the balance for PV %s', (pv, pmt) => {
-        const engine = new CalculatorEngine();
-        Object.assign(engine.financial, { n: 2, i: 10, pv, pmt, fv: 0 });
-        engine.stack = [2, 1, 0, 0];
-        expect(engine.amortization().value).toBeCloseTo(1000, 8);
-        expect(engine.stack[1]).toBeCloseTo(152.3809523809523, 8);
-        expect(engine.stack[2]).toBeCloseTo(0, 8);
+        [1000, -600, -100, -500, 500],
+        [-1000, 600, 100, 500, -500]
+    ])('amortization follows the payment sign for PV %s', (pv, pmt, interest, principal, balance) => {
+        const engine = new CalculatorEngine({ displayDecimals: 2 });
+        Object.assign(engine.financial, { n: 0, i: 10, pv, pmt });
+        engine.setX(1);
+        expect(engine.amortization().value).toBe(interest);
+        expect(engine.stack[1]).toBe(principal);
+        expect(engine.pv).toBe(balance);
+        expect(engine.n).toBe(1);
     });
 
-    test('amortization in BEGIN mode does not charge interest on the first payment', () => {
-        const engine = new CalculatorEngine();
-        Object.assign(engine.financial, { n: 2, i: 10, pv: 1000, pmt: -523.8095238095237, fv: 0 });
+    test('BEGIN mode skips interest only for the first payment across successive calls', () => {
+        const engine = new CalculatorEngine({ displayDecimals: 2 });
+        Object.assign(engine.financial, { n: 0, i: 10, pv: 1000, pmt: -500 });
         engine.beginMode = true;
-        engine.stack = [2, 1, 0, 0];
-        expect(engine.amortization().value).toBeCloseTo(1000, 8);
-        expect(engine.stack[1]).toBeCloseTo(47.61904761904762, 8);
-        expect(engine.stack[2]).toBeCloseTo(0, 8);
+        engine.setX(1);
+        expect(engine.amortization().value).toBe(0);
+        expect(engine.pv).toBe(500);
+        engine.setX(1);
+        expect(engine.amortization().value).toBe(-50);
+        expect(engine.stack[1]).toBe(-450);
+        expect(engine.pv).toBe(50);
+        expect(engine.n).toBe(2);
     });
 
-    test('financial commands calculate on a fresh display and store entered values', () => {
+    test('amortization rounds each payment to the selected precision', () => {
+        const engine = new CalculatorEngine({ displayDecimals: 2 });
+        Object.assign(engine.financial, { n: 0, i: 13.25 / 12, pv: 50000, pmt: -573.35 });
+        engine.setX(12);
+        expect(engine.amortization().value).toBeCloseTo(-6608.89, 2);
+        expect(engine.stack[1]).toBeCloseTo(-271.31, 2);
+        expect(engine.pv).toBeCloseTo(49728.69, 2);
+    });
+
+    test.each([[2, -0.02], [4, -0.015]])(
+        'amortization rounds interest using %s display decimals',
+        (displayDecimals, interest) => {
+            const engine = new CalculatorEngine({ displayDecimals });
+            Object.assign(engine.financial, { n: 0, i: 10, pv: 0.15, pmt: -0.1 });
+            engine.setX(1);
+            expect(engine.amortization().value).toBeCloseTo(interest, 6);
+        }
+    );
+
+    test.each([[-0.005, -0.01, 0.99], [0.005, 0.01, 1.01]])(
+        'amortization rounds half-cent payment %s away from zero',
+        (pmt, principal, balance) => {
+            const engine = new CalculatorEngine({ displayDecimals: 2 });
+            Object.assign(engine.financial, { n: 0, i: 0, pv: 1, pmt });
+            engine.setX(1);
+            engine.amortization();
+            expect(engine.stack[1]).toBe(principal);
+            expect(engine.pv).toBe(balance);
+        }
+    );
+
+    test.each([0, -1, 1.5, 1000001])('invalid amortization count %s reports an error without changing financial registers', count => {
+        const engine = new CalculatorEngine();
+        Object.assign(engine.financial, { n: 2, i: 10, pv: 1000, pmt: -100 });
+        const before = { ...engine.financial };
+        engine.setX(count);
+        expect(engine.amortization().status).toBe('invalid-input');
+        expect(engine.display).toBe('Error 5');
+        expect(engine.financial).toEqual(before);
+        expect(engine.getX()).toBe(count);
+    });
+
+    test('a rejected scientific-notation payment count allows a fresh entry', () => {
+        const engine = new CalculatorEngine();
+        enter(engine, 1);
+        press(engine, 'eex', 'EEX');
+        press(engine, 'chs', 'CHS');
+        enter(engine, 1);
+        expect(press(engine, 'n', 'AMORT', 'f', 'n').status).toBe('invalid-input');
+        expect(press(engine, '7', '7').command).toBe('clear-error');
+        enter(engine, 7);
+        expect(engine.getX()).toBe(7);
+        expect(engine.display).toBe('7');
+    });
+
+    test.each([-10000, 10000])('simple interest returns both bases and principal for PV %s', pv => {
+        const engine = new CalculatorEngine({ displayDecimals: 2 });
+        Object.assign(engine.financial, { n: 90, i: 12, pv, pmt: -5, fv: 9 });
+        const before = { ...engine.financial };
+        const outcome = press(engine, 'i', 'INT', 'f', 'i');
+        expect(outcome.value).toBeCloseTo(-pv * 0.12 * 90 / 360, 10);
+        expect(engine.stack[1]).toBe(-pv);
+        expect(engine.financial).toEqual(before);
+        press(engine, 'roll', 'R↓');
+        press(engine, 'xy', 'x↔y');
+        expect(engine.getX()).toBeCloseTo(-pv * 0.12 * 90 / 365, 10);
+        expect(press(engine, 'plus', '+').value).toBeCloseTo(-pv * (1 + 0.12 * 90 / 365), 10);
+    });
+
+    test('simple interest example works with entered financial registers and 360-day total', () => {
+        const engine = new CalculatorEngine({ displayDecimals: 2 });
+        enter(engine, 90);
+        press(engine, 'n', 'n');
+        enter(engine, 12);
+        press(engine, 'i', 'i');
+        enter(engine, 10000);
+        press(engine, 'chs', 'CHS');
+        press(engine, 'pv', 'PV');
+        press(engine, 'i', 'INT', 'f', 'i');
+        expect(engine.display).toBe('300.00');
+        press(engine, 'plus', '+');
+        expect(engine.display).toBe('10,300.00');
+    });
+
+    test('amortization overflow reports an error without partially changing registers', () => {
+        const engine = new CalculatorEngine();
+        Object.assign(engine.financial, { n: 0, i: 100, pv: Number.MAX_VALUE, pmt: -1 });
+        const before = { ...engine.financial };
+        engine.setX(2);
+        expect(engine.amortization().status).toBe('invalid-input');
+        expect(engine.display).toBe('Error 5');
+        expect(engine.financial).toEqual(before);
+    });
+
+    test.each([
+        ['n', 'n', 12],
+        ['i', 'i', 5],
+        ['pv', 'PV', 1000],
+        ['pmt', 'PMT', -100],
+        ['fv', 'FV', 50]
+    ])('RCL %s recalls its financial value without overwriting it', (key, command, expected) => {
+        const engine = new CalculatorEngine();
+        Object.assign(engine.financial, { n: 12, i: 5, pv: 1000, pmt: -100, fv: 50 });
+        const before = { ...engine.financial };
+        engine.setX(7);
+        press(engine, 'rcl', 'RCL');
+        const outcome = press(engine, key, command);
+        expect(outcome).toMatchObject({ status: 'ok', command: 'RCL', registerName: command, value: expected });
+        expect(engine.stack.slice(0, 2)).toEqual([expected, 7]);
+        expect(engine.financial).toEqual(before);
+        expect(engine.waitingForRegister).toBeNull();
+    });
+
+    test('a financial key stores X unless it follows another financial key', () => {
         const engine = new CalculatorEngine();
         engine.financial = { n: 10, i: 8, pv: -5000, pmt: 0, fv: 10000 };
-        expect(engine.press('n', { primary: 'n' }).value).toBe(10);
-        engine.clearAll();
-        engine.clearFinancial();
         engine.press('4', { primary: '4' });
         engine.press('0', { primary: '0' });
         expect(engine.press('n', { primary: 'n' }).value).toBe(40);
         expect(engine.n).toBe(40);
+        engine.n = 10;
+        engine.press('xy', { primary: 'x↔y' });
+        engine.press('xy', { primary: 'x↔y' });
+        engine.press('fv', { primary: 'FV' });
+        expect(engine.fv).toBe(40);
+        expect(engine.press('n', { primary: 'n' }).status).toBe('invalid-input');
+        expect(engine.display).toBe('Error 5');
     });
 
     test('FAQ future value sequence calculates after storing PV', () => {
@@ -436,13 +596,17 @@ describe('Calculator engine boundary', () => {
         expect(engine.n).toBe(12);
     });
 
-    test('statistics have a namespace separate from user memory', () => {
+    test('statistics accumulate in R1-R6 like the HP-12C', () => {
         const engine = new CalculatorEngine();
         engine.memory.fill(9);
         engine.stack = [3, 85, 0, 0];
         engine.sigmaPlus();
-        expect(engine.statistics).toMatchObject({ count: 1, sumX: 3, sumY: 85 });
-        expect(engine.memory).toEqual(new Array(20).fill(9));
+        expect(engine.memory.slice(0, 7)).toEqual([9, 10, 12, 18, 94, 7234, 264]);
+        expect(engine.statistics).toMatchObject({ count: 10, sumX: 12, sumY: 94 });
+        expect(engine.getX()).toBe(10);
+        press(engine, 'sst', 'Σ', 'f', 'SST');
+        expect(engine.memory.slice(0, 7)).toEqual([9, 0, 0, 0, 0, 0, 0]);
+        expect(engine.stack).toEqual([0, 0, 0, 0]);
     });
 
     test('STO and RCL address both memory banks', () => {
@@ -465,7 +629,8 @@ describe('Calculator engine boundary', () => {
         engine.cashFlowCounts = [1, 1];
         const outcome = engine.calculateIRR();
         expect(outcome.status).toBe('not-converged');
-        expect(Number.isNaN(outcome.value)).toBe(true);
+        expect(outcome.value).toBeNull();
+        expect(engine.display).toBe('Error 3');
     });
 
     test('every configured function has a registered command or modifier', () => {
@@ -476,5 +641,97 @@ describe('Calculator engine boundary', () => {
         const modifiersAndDigits = new Set(['f', 'g', ...'0123456789', '.', 'EEX']);
         const commands = configured.filter(command => !modifiersAndDigits.has(command));
         expect(commands.filter(command => !COMMANDS[command])).toEqual([]);
+    });
+});
+
+describe('HP 12C manual fidelity (keystroke sequences)', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const byPrimary = new Map(), byF = new Map(), byG = new Map();
+    for (const m of html.matchAll(/data-key="([^"]*)" data-primary="([^"]*)"(?: data-f="([^"]*)" data-g="([^"]*)")?/g)) {
+        const b = { key: m[1], primary: m[2], f: m[3] || '', g: m[4] || '' };
+        if (!byPrimary.has(b.primary)) byPrimary.set(b.primary, b);
+        if (b.f && !byF.has(b.f)) byF.set(b.f, b);
+        if (b.g && !byG.has(b.g)) byG.set(b.g, b);
+    }
+    const tap = (engine, b) => engine.press(b.key, { primary: b.primary, f: b.f, g: b.g });
+
+    function keys(sequence, engine = new CalculatorEngine()) {
+        const tokens = sequence.trim().split(/\s+/);
+        for (let i = 0; i < tokens.length; i++) {
+            const t = tokens[i];
+            if ((t === 'f' || t === 'g') && i + 1 < tokens.length) {
+                const next = tokens[++i];
+                tap(engine, byPrimary.get(t));
+                tap(engine, (t === 'f' ? byF : byG).get(next) || byPrimary.get(next));
+            } else if (/^[0-9.]+$/.test(t)) {
+                for (const ch of t) tap(engine, byPrimary.get(ch));
+            } else {
+                tap(engine, byPrimary.get(t));
+            }
+        }
+        return engine;
+    }
+
+    test('g END between TVM keys keeps the calculate chain (n is computed)', () => {
+        const e = keys('10.5 g 12÷ 35000 PV 325 CHS PMT g END n');
+        expect(e.financial.n).toBe(328);
+        expect(e.display).toBe('328.00');
+    });
+
+    test('STO between TVM keys breaks the chain (next TVM key stores)', () => {
+        const e = keys('100 PV 5 STO 1 n');
+        expect(e.financial.n).toBe(5);
+    });
+
+    test('PRICE stores the price in PV and leaves accrued interest in Y', () => {
+        const e = keys('7 ENTER 8 ENTER 8.25 i 6.75 PMT g M.DY 4.282004 ENTER 6.042018 f PRICE');
+        expect(e.getX()).toBeCloseTo(87.6221055814, 8);
+        expect(e.stack[1]).toBeCloseTo(2.6926229508, 8);
+        expect(e.stack[2]).toBe(6.042018);
+        expect(e.stack[3]).toBe(4.282004);
+        expect(e.financial.pv).toBeCloseTo(87.6221055814, 8);
+    });
+
+    test('YTM matches the manual and is stored in i', () => {
+        const e = keys('88.375 PV 6.75 PMT g M.DY 4.282004 ENTER 6.042018 f YTM');
+        expect(e.getX()).toBeCloseTo(8.150655166, 8);
+        expect(e.financial.i).toBeCloseTo(8.150655166, 8);
+    });
+
+    test('odd-period PMT uses simple interest, or compound when C is on', () => {
+        const simple = keys('36.53 n 15 g 12÷ 4500 PV PMT');
+        expect(simple.getX()).toBeCloseTo(-157.027438375, 6);
+        const e = keys('STO EEX 36.53 n 15 g 12÷ 4500 PV PMT');
+        expect(e.compoundOddPeriod).toBe(true);
+        expect(e.getX()).toBeCloseTo(-157.024421038, 6);
+    });
+
+    test.each([
+        ['10000 PV 500 FV 5 n 2 f SL', 1900, 5700],
+        ['10000 PV 500 FV 5 n 200 i 1 f DB', 4000, 5500]
+    ])('depreciation %s returns X and remaining value in Y', (seq, x, y) => {
+        const e = keys(seq);
+        expect(e.getX()).toBeCloseTo(x, 6);
+        expect(e.stack[1]).toBeCloseTo(y, 6);
+    });
+
+    test('DATE result displays the day-of-week digit', () => {
+        expect(keys('g M.DY 6.032004 ENTER 10 g DATE').display).toBe('6.13.2004 7');
+    });
+
+    test('f . shows scientific notation and small numbers keep FIX digits', () => {
+        expect(keys('19.8745632 ENTER 5 − f .').display).toBe('1.487456 01');
+        expect(keys('.0012345 ENTER').display).toBe('0.001');
+        expect(keys('.000012345 ENTER').display).toBe('0.00001');
+    });
+
+    test('RCL and CLx follow HP stack-lift rules', () => {
+        const e = keys('9 STO 1 7 ENTER 8 CLx RCL 1');
+        expect(e.stack.slice(0, 2)).toEqual([9, 7]);
+    });
+
+    test('a TVM store disables stack lift for the next entry', () => {
+        const e = keys('7 ENTER 100000 PV 5');
+        expect(e.stack.slice(0, 2)).toEqual([5, 7]);
     });
 });

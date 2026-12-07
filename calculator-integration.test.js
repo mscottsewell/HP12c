@@ -60,8 +60,8 @@ describe('Integration Tests', () => {
                 const getter = jest.spyOn(localStorage, 'getItem').mockReturnValue(value);
                 try {
                     const fresh = new calc.constructor();
-                    expect(fresh.displayDecimals).toBe(4);
-                    expect(fresh.display).toBe('0.0000');
+                    expect(fresh.displayDecimals).toBe(2);
+                    expect(fresh.display).toBe('0.00');
                 } finally {
                     getter.mockRestore();
                 }
@@ -103,15 +103,68 @@ describe('Integration Tests', () => {
     });
 
     describe('Complete TVM Workflow', () => {
+        test('shifted AMORT and INT buttons show and record their results', () => {
+            const fresh = new calc.constructor();
+            const button = (key, primary, f = '') => ({
+                dataset: { key, primary, f },
+                classList: { add() {}, remove() {} }
+            });
+            fresh.handleButtonPress(button('f', 'f'));
+            fresh.handleButtonPress(button('2', '2'));
+            Object.assign(fresh.financial, { n: 0, i: 1, pv: 10000, pmt: -888.4878867834171 });
+            fresh.handleButtonPress(button('6', '6'));
+            fresh.handleButtonPress(button('f', 'f'));
+            fresh.handleButtonPress(button('n', 'n', 'AMORT'));
+            expect(fresh.display).toBe('-480.14');
+            expect(fresh.steps.at(-1).result).toBe('-480.14');
+            expect(fresh.pv).toBeCloseTo(5149.20, 2);
+            fresh.handleButtonPress(button('rcl', 'RCL'));
+            fresh.handleButtonPress(button('pv', 'PV'));
+            expect(fresh.display).toBe('5,149.20');
+            expect(fresh.steps.at(-1).button).toBe('RCL PV');
+            expect(fresh.steps.at(-1).result).toBe('5,149.20');
+            fresh.handleButtonPress(button('rcl', 'RCL'));
+            fresh.handleButtonPress(button('n', 'n'));
+            expect(fresh.display).toBe('6.00');
+            expect(fresh.steps.at(-1).button).toBe('RCL n');
+
+            Object.assign(fresh.financial, { n: 90, i: 12, pv: -10000 });
+            fresh.handleButtonPress(button('f', 'f'));
+            fresh.handleButtonPress(button('i', 'i', 'INT'));
+            expect(fresh.display).toBe('300.00');
+            expect(fresh.steps.at(-1).result).toBe('300.00');
+        });
+
+        test('unsupported financial recall arithmetic reports an error without leaving a pending recorder command', () => {
+            const fresh = new calc.constructor();
+            const button = (key, primary) => ({
+                dataset: { key, primary },
+                classList: { add() {}, remove() {} }
+            });
+            fresh.pv = 1000;
+            fresh.handleButtonPress(button('rcl', 'RCL'));
+            fresh.handleButtonPress(button('plus', '+'));
+            fresh.handleButtonPress(button('pv', 'PV'));
+            expect(fresh.display).toBe('Error 5');
+            expect(fresh.steps.at(-1).result).toBe('Error 5');
+            expect(fresh.pv).toBe(1000);
+            expect(fresh.pendingHistoryCommand).toBeNull();
+        });
+
         test('an unsolvable period calculation reports an error to the classroom', () => {
             const fresh = new calc.constructor();
             Object.assign(fresh.financial, { n: 12, i: 1, pv: 10000, pmt: -50, fv: 0 });
             fresh.handleButtonPress({
+                dataset: { key: 'fv', primary: 'FV', f: 'NPV', g: 'CFo' },
+                classList: { add() {}, remove() {} }
+            });
+            fresh.handleButtonPress({
                 dataset: { key: 'n', primary: 'n', f: 'AMORT', g: '12×' },
                 classList: { add() {}, remove() {} }
             });
-            expect(fresh.display).toBe('Error');
-            expect(fresh.steps.at(-1).result).toBe('Error');
+            expect(fresh.display).toBe('Error 5');
+            expect(fresh.steps.at(-1).result).toBe('Error 5');
+            expect(fresh.n).toBe(12);
         });
 
         test('Loan payment calculation workflow', () => {
@@ -201,7 +254,7 @@ describe('Integration Tests', () => {
 
     describe('Statistics Workflow', () => {
         test('Sigma plus workflow', () => {
-            calc.stats = [];
+            calc.clearStatistics();
             
             // Enter data points
             calc.setX(1);
@@ -219,8 +272,9 @@ describe('Integration Tests', () => {
             calc.setX(6);
             calc.sigmaPlus();
             
-            // Should have 3 data points
-            expect(calc.stats.length).toBe(3);
+            // R1-R6 hold n, Σx, Σx², Σy, Σy², Σxy
+            expect(calc.memory.slice(1, 7)).toEqual([3, 12, 56, 6, 14, 28]);
+            expect(calc.getX()).toBe(3);
         });
     });
 
@@ -326,7 +380,7 @@ describe('Integration Tests', () => {
             fresh.handleButtonPress(button('3', '3', 'n!'));
             fresh.handleButtonPress(button('2', '2'));
             expect(fresh.steps.map(step => step.button)).toEqual(['5 g-n!', '2']);
-            expect(fresh.steps[0].result).toBe('120.0000');
+            expect(fresh.steps[0].result).toBe('120.00');
         });
 
         test('records exponent digits after a ten-digit mantissa', () => {
@@ -351,12 +405,13 @@ describe('Integration Tests', () => {
             fresh.handleButtonPress(button('5', '5'));
             fresh.handleButtonPress(button('g', 'g'));
             fresh.handleButtonPress(button('9', '9', 'MEM'));
-            expect(fresh.steps.at(-1).result).toBe('5.0000');
+            expect(fresh.steps.at(-1).result).toBe('5.00');
             fresh.handleButtonPress(button('enter', 'ENTER'));
             fresh.handleButtonPress(button('0', '0'));
             fresh.handleButtonPress(button('divide', '÷'));
-            expect(fresh.display).toBe('Error');
-            expect(fresh.steps.at(-1).result).toBe('Error');
+            expect(fresh.display).toBe('Error 0');
+            expect(fresh.steps.at(-1).result).toBe('Error 0');
+            expect(fresh.stack.slice(0, 2)).toEqual([0, 5]);
         });
 
         test('CLx starts a new recorded calculation without clearing the lower stack', () => {
@@ -426,23 +481,29 @@ describe('Integration Tests', () => {
     });
 
     describe('Edge Cases', () => {
-        test('Division by zero returns Infinity', () => {
+        test('Division by zero shows Error 0 and keeps the stack', () => {
             calc.setX(5);
             calc.enter();
             calc.setX(0);
             calc.divide();
-            
-            expect(calc.getX()).toBe(Infinity);
+
+            expect(calc.display).toBe('Error 0');
+            expect(calc.stack.slice(0, 2)).toEqual([0, 5]);
         });
 
-        test('Very large numbers in scientific notation', () => {
-            calc.setX(1e308);
-            expect(calc.getX()).toBe(1e308);
+        test('Results beyond the 12C range clamp to ±9.999999999E99', () => {
+            calc.setX(1e50);
+            calc.enter();
+            calc.multiply();
+            expect(calc.getX()).toBe(9.999999999e99);
+            expect(calc.display).toBe('9.999999 99');
         });
 
-        test('Very small numbers', () => {
-            calc.setX(1e-308);
-            expect(calc.getX()).toBe(1e-308);
+        test('Results smaller than 1E-99 become zero', () => {
+            calc.setX(1e-60);
+            calc.enter();
+            calc.multiply();
+            expect(calc.getX()).toBe(0);
         });
 
         test('Negative interest rate in TVM', () => {

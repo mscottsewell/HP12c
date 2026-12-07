@@ -31,7 +31,7 @@
         'Nj': { kind: 'cash-flow', description: 'repeat cash flow' },
         'NPV': { kind: 'cash-flow', description: 'calculate net present value' },
         'IRR': { kind: 'cash-flow', description: 'calculate internal rate of return' },
-        'Σ': { kind: 'cash-flow', description: 'sum cash flows' },
+        'Σ': { kind: 'clear', description: 'clear statistics registers and stack' },
         '%': { kind: 'operation', description: 'calculate percentage' },
         '%T': { kind: 'operation', description: 'percentage of total' },
         'Δ%': { kind: 'operation', description: 'percentage change' },
@@ -68,8 +68,8 @@
         'DB': { kind: 'depreciation', description: 'declining-balance depreciation' },
         'PRICE': { kind: 'bond', description: 'bond price' },
         'YTM': { kind: 'bond', description: 'bond yield to maturity' },
-        'AMORT': { kind: 'amortization', description: 'amortization' },
-        'INT': { kind: 'amortization', description: 'amortization interest' },
+        'AMORT': { kind: 'amortization', description: 'amortize payments' },
+        'INT': { kind: 'financial', description: 'calculate simple interest' },
         'CLx': { kind: 'clear', description: 'clear X register' },
         'REG': { kind: 'clear', description: 'clear registers' },
         'FIN': { kind: 'clear', description: 'clear financial registers' },
@@ -84,11 +84,28 @@
         'SST': { kind: 'unsupported', description: 'single-step program' },
         'BST': { kind: 'unsupported', description: 'program back step' },
         'GTO': { kind: 'unsupported', description: 'program go to line' },
-        'PRGM': { kind: 'unsupported', description: 'program mode' }
+        'PRGM': { kind: 'unsupported', description: 'program mode' },
+        'C': { kind: 'mode', description: 'toggle compound interest for odd periods' }
     });
 
     const DIGITS = new Set(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
     const MEMORY_OPERATORS = new Map([['+', 'add'], ['−', 'subtract'], ['×', 'multiply'], ['÷', 'divide']]);
+    const FINANCIAL_REGISTERS = Object.freeze({ n: 'n', i: 'i', PV: 'pv', PMT: 'pmt', FV: 'fv' });
+    const TVM_KEYS = new Set(['n', 'i', 'PV', 'PMT', 'FV']);
+    const MAX_VALUE = 9.999999999e99;
+    const MIN_VALUE = 1e-99;
+    const REGISTER_COUNT = 20;
+    // Statistics sums live in R1–R6, as on the HP 12C.
+    const STAT_REGISTERS = Object.freeze({ count: 1, sumX: 2, sumX2: 3, sumY: 4, sumY2: 5, sumXY: 6 });
+    const DAY_MS = 86400000;
+
+    function dayNumber(date) {
+        return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
+    }
+
+    function daysInMonth(year, monthIndex) {
+        return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+    }
 
     function result(value, extra = {}) {
         return Object.freeze({ status: 'ok', value, ...extra });
@@ -111,34 +128,53 @@
         return { status: 'not-converged', value, iterations: maxIterations };
     }
 
+    const DOMAIN_ERROR = Symbol('domain-error');
+
+    function solveRate(equation, guesses) {
+        for (const guess of guesses) {
+            const solution = solveInterest(equation, null, guess);
+            if (solution.status === 'ok' && Number.isFinite(solution.value) && solution.value > -1) {
+                return solution;
+            }
+        }
+        return { status: 'not-converged', value: NaN };
+    }
+
+    function pad2(value) {
+        return String(value).padStart(2, '0');
+    }
+
     class CalculatorEngine {
         constructor(options = {}) {
             this.reset({
                 displayDecimals: Number.isInteger(options.displayDecimals)
                     && options.displayDecimals >= 0
-                    && options.displayDecimals <= 9 ? options.displayDecimals : 4
+                    && options.displayDecimals <= 9 ? options.displayDecimals : 2
             });
         }
 
         reset(options = {}) {
             this.stack = [0, 0, 0, 0];
             this.lastX = 0;
-            this.memory = new Array(20).fill(0);
-            this.statistics = { count: 0, sumX: 0, sumY: 0, sumX2: 0, sumY2: 0, sumXY: 0 };
-            this.stats = [];
+            this.memory = new Array(REGISTER_COUNT).fill(0);
+            this.nj = new Array(REGISTER_COUNT).fill(1);
             this.financial = { n: 0, i: 0, pv: 0, pmt: 0, fv: 0 };
-            this.cashFlows = [];
-            this.cashFlowCounts = [];
             this.beginMode = false;
+            this.compoundOddPeriod = false;
             this.dateFormat = 'MDY';
-            this.displayDecimals = options.displayDecimals ?? this.displayDecimals ?? 4;
-            this.display = (0).toFixed(this.displayDecimals);
+            this.displayDecimals = options.displayDecimals ?? this.displayDecimals ?? 2;
+            this.scientific = false;
+            this.display = this.formatNumber(0);
             this.isNewNumber = true;
             this.isTyping = false;
             this.decimalEntered = false;
             this.isEnteringExponent = false;
             this.stackLiftEnabled = true;
             this.justCalculated = false;
+            this.errorPending = false;
+            this.errorCode = null;
+            this.tvmChain = false;
+            this.tvmDecision = undefined;
             this.fActive = false;
             this.gActive = false;
             this.waitingForRegister = null;
@@ -159,8 +195,52 @@
         get fv() { return this.financial.fv; }
         set fv(value) { this.financial.fv = value; }
 
+        // Statistics sums are stored in R1–R6, exactly as on the HP 12C.
+        get statistics() {
+            return Object.fromEntries(Object.entries(STAT_REGISTERS)
+                .map(([name, register]) => [name, this.memory[register]]));
+        }
+
+        set statistics(values) {
+            for (const [name, register] of Object.entries(STAT_REGISTERS)) {
+                this.memory[register] = values?.[name] ?? 0;
+            }
+        }
+
+        // Cash flows live in R0–R19; the n register holds the index of the last one.
+        get cashFlowIndex() { return Math.trunc(this.financial.n); }
+
+        get cashFlows() {
+            const last = Math.max(0, Math.min(REGISTER_COUNT - 1, this.cashFlowIndex));
+            return this.memory.slice(0, last + 1);
+        }
+
+        set cashFlows(values) {
+            const flows = values.length ? values : [0];
+            flows.forEach((value, index) => {
+                this.memory[index] = value;
+                this.nj[index] = 1;
+            });
+            this.financial.n = flows.length - 1;
+        }
+
+        get cashFlowCounts() {
+            return this.nj.slice(0, this.cashFlows.length);
+        }
+
+        set cashFlowCounts(values) {
+            values.forEach((value, index) => { this.nj[index] = value; });
+        }
+
         isDigit(key) {
             return DIGITS.has(key);
+        }
+
+        clamp(value) {
+            if (value === Infinity || value > MAX_VALUE) return MAX_VALUE;
+            if (value === -Infinity || value < -MAX_VALUE) return -MAX_VALUE;
+            if (Math.abs(value) < MIN_VALUE) return 0;
+            return value;
         }
 
         getX() {
@@ -175,15 +255,43 @@
         }
 
         setX(value, options = {}) {
-            this.stack[0] = value;
-            this.display = this.formatNumber(value);
+            this.stack[0] = this.clamp(value);
+            this.display = this.formatNumber(this.stack[0]);
             this.isNewNumber = true;
             this.isTyping = false;
             this.decimalEntered = false;
             this.isEnteringExponent = false;
             this.stackLiftEnabled = options.stackLift ?? true;
             this.justCalculated = options.justCalculated ?? true;
-            return value;
+            return this.stack[0];
+        }
+
+        // A real 12C shows "Error N", leaves the stack untouched, and the next key only clears the message.
+        fail(code, message, status = 'invalid-input') {
+            if (this.isTyping) this.syncEntryToStack();
+            this.display = `Error ${code}`;
+            this.errorPending = true;
+            this.errorCode = code;
+            this.isNewNumber = true;
+            this.isTyping = false;
+            this.decimalEntered = false;
+            this.isEnteringExponent = false;
+            this.stackLiftEnabled = true;
+            this.justCalculated = false;
+            this.lastCommandStatus = status;
+            return { status, value: null, message, errorCode: code };
+        }
+
+        inputError(message, code = 5) {
+            return this.fail(code, message);
+        }
+
+        clearError() {
+            this.errorPending = false;
+            this.errorCode = null;
+            this.display = this.formatNumber(this.stack[0]);
+            this.lastCommandStatus = 'ok';
+            return { status: 'ok', command: 'clear-error', value: this.stack[0] };
         }
 
         liftStack() {
@@ -261,22 +369,32 @@
             const exponent = rawExponent === '' || rawExponent === '-' || rawExponent === '+' ? 0 : Number.parseInt(rawExponent, 10);
             const value = Number.parseFloat(mantissa) * (10 ** exponent);
             this.setX(value);
-            return value;
+            return this.stack[0];
+        }
+
+        // Reads X and ends any number entry so the stack holds the entered value.
+        takeX() {
+            this.finalizeExponentEntry();
+            return this.syncEntryToStack();
         }
 
         enter() {
-            this.finalizeExponentEntry();
-            const value = this.getX();
-            if (this.isTyping) this.stack[0] = value;
+            const value = this.takeX();
             this.liftStack();
-            this.stackLiftEnabled = false;
             this.setX(value, { stackLift: false });
-            return result(value);
+            return result(this.stack[0]);
         }
 
         pushStack(value) {
             this.liftStack();
             this.stack[0] = value;
+        }
+
+        // RCL and LSTx: the new value lifts the stack only when stack lift is enabled.
+        pushValue(value) {
+            this.takeX();
+            if (this.stackLiftEnabled) this.liftStack();
+            return this.setX(value);
         }
 
         popStack() {
@@ -286,40 +404,45 @@
         }
 
         binary(operation) {
-            this.finalizeExponentEntry();
-            const x = this.getX();
+            const x = this.takeX();
             const y = this.stack[1];
+            const value = operation(y, x);
+            if (value === DOMAIN_ERROR || Number.isNaN(value)) return this.fail(0, 'Improper math operation');
             this.lastX = x;
             this.dropStack();
-            const value = operation(y, x);
             this.setX(value);
-            return result(value, { lastX: x });
+            return result(this.stack[0], { lastX: x });
         }
 
         unary(operation) {
-            this.finalizeExponentEntry();
-            const x = this.getX();
-            this.lastX = x;
+            const x = this.takeX();
             const value = operation(x);
+            if (value === DOMAIN_ERROR || Number.isNaN(value)) return this.fail(0, 'Improper math operation');
+            this.lastX = x;
             this.setX(value);
-            return result(value, { lastX: x });
+            return result(this.stack[0], { lastX: x });
         }
 
         add() { return this.binary((y, x) => y + x); }
         subtract() { return this.binary((y, x) => y - x); }
         multiply() { return this.binary((y, x) => y * x); }
-        divide() { return this.binary((y, x) => x === 0 ? Infinity : y / x); }
-        power() { return this.binary((y, x) => y ** x); }
-        reciprocal() { return this.unary(x => x === 0 ? Infinity : 1 / x); }
-        squareRoot() { return this.unary(Math.sqrt); }
-        naturalLog() { return this.unary(Math.log); }
+        divide() { return this.binary((y, x) => x === 0 ? DOMAIN_ERROR : y / x); }
+        power() {
+            return this.binary((y, x) => {
+                if (y === 0 && x <= 0) return DOMAIN_ERROR;
+                if (y < 0 && !Number.isInteger(x)) return DOMAIN_ERROR;
+                return y ** x;
+            });
+        }
+        reciprocal() { return this.unary(x => x === 0 ? DOMAIN_ERROR : 1 / x); }
+        squareRoot() { return this.unary(x => x < 0 ? DOMAIN_ERROR : Math.sqrt(x)); }
+        naturalLog() { return this.unary(x => x <= 0 ? DOMAIN_ERROR : Math.log(x)); }
         exponential() { return this.unary(Math.exp); }
-        fractionalPart() { return this.unary(x => x - Math.floor(x)); }
-        integerPart() { return this.unary(Math.floor); }
+        fractionalPart() { return this.unary(x => x - Math.trunc(x)); }
+        integerPart() { return this.unary(Math.trunc); }
         factorial() {
             return this.unary(n => {
-                n = Math.floor(n);
-                if (n < 0 || !Number.isFinite(n)) return NaN;
+                if (!Number.isInteger(n) || n < 0) return DOMAIN_ERROR;
                 if (n > 69) return Infinity;
                 let value = 1;
                 for (let index = 2; index <= n; index++) value *= index;
@@ -343,20 +466,23 @@
         }
 
         rollDown() {
+            this.takeX();
             this.stack.push(this.stack.shift());
             return result(this.setX(this.stack[0]));
         }
 
         swapXY() {
+            this.takeX();
             [this.stack[0], this.stack[1]] = [this.stack[1], this.stack[0]];
             return result(this.setX(this.stack[0]), { y: this.stack[1] });
         }
 
         storeFinancial(name) {
-            this.financial[name] = this.getX();
-            this.setX(this.financial[name]);
-            this.justCalculated = false;
-            return result(this.financial[name], { operation: 'store', register: name });
+            const value = this.clamp(this.takeX());
+            this.financial[name] = value;
+            // Storing into a financial register disables stack lift, as on the 12C.
+            this.setX(value, { stackLift: false, justCalculated: false });
+            return result(value, { operation: 'store', register: name });
         }
 
         storeN() { return this.storeFinancial('n'); }
@@ -365,55 +491,62 @@
         storePMT() { return this.storeFinancial('pmt'); }
         storeFV() { return this.storeFinancial('fv'); }
 
-        calculateFV() {
+        // Terms of the 12C TVM equation, including the odd (fractional) first period.
+        tvmTerms(rate) {
+            if (!(rate > -1)) return null;
+            const whole = Math.trunc(this.n);
+            const fraction = this.n - whole;
+            const logGrowth = Math.log1p(rate);
+            const discount = Math.exp(-whole * logGrowth);
+            const annuity = rate === 0 ? whole : -Math.expm1(-whole * logGrowth) / rate;
+            let odd = 1;
+            if (fraction !== 0) odd = this.compoundOddPeriod ? Math.exp(fraction * logGrowth) : 1 + rate * fraction;
+            return { discount, annuity, odd, due: this.beginMode ? 1 + rate : 1 };
+        }
+
+        tvmResidual(rate) {
+            const terms = this.tvmTerms(rate);
+            if (!terms) return NaN;
+            return this.pv * terms.odd + terms.due * this.pmt * terms.annuity + this.fv * terms.discount;
+        }
+
+        finishTVM(name, value) {
+            if (!Number.isFinite(value)) return this.fail(5, 'No solution for these financial values');
             this.lastX = this.getX();
-            const rate = this.i / 100;
-            const value = rate === 0
-                ? -this.pv - this.pmt * this.n
-                : -this.pv * ((1 + rate) ** this.n)
-                    - this.pmt * (((1 + rate) ** this.n - 1) / rate) * (this.beginMode ? 1 + rate : 1);
-            this.fv = this.setX(value);
-            return result(value);
+            this.financial[name] = this.setX(value);
+            return result(this.financial[name]);
+        }
+
+        calculateFV() {
+            this.takeX();
+            const terms = this.tvmTerms(this.i / 100);
+            if (!terms || terms.discount === 0) return this.fail(5, 'Interest rate must be greater than -100%');
+            return this.finishTVM('fv', -(this.pv * terms.odd + terms.due * this.pmt * terms.annuity) / terms.discount);
         }
 
         calculatePV() {
-            this.lastX = this.getX();
-            const rate = this.i / 100;
-            let value;
-            if (rate === 0) value = -this.pmt * this.n - this.fv;
-            else {
-                const annuity = ((1 - (1 + rate) ** -this.n) / rate) * (this.beginMode ? 1 + rate : 1);
-                value = -(this.pmt * annuity + this.fv / ((1 + rate) ** this.n));
-            }
-            this.pv = this.setX(value);
-            return result(value);
+            this.takeX();
+            const terms = this.tvmTerms(this.i / 100);
+            if (!terms || terms.odd === 0) return this.fail(5, 'Interest rate must be greater than -100%');
+            return this.finishTVM('pv', -(terms.due * this.pmt * terms.annuity + this.fv * terms.discount) / terms.odd);
         }
 
         calculatePMT() {
-            this.lastX = this.getX();
-            const rate = this.i / 100;
-            let value;
-            if (rate === 0) value = -(this.pv + this.fv) / this.n;
-            else {
-                const exponent = this.n * Math.log1p(rate);
-                const growth = rate > -1 ? Math.exp(exponent) : (1 + rate) ** this.n;
-                const growthMinusOne = rate > -1 ? Math.expm1(exponent) : growth - 1;
-                value = -((this.pv * rate * growth + this.fv * rate) / growthMinusOne)
-                    / (this.beginMode ? 1 + rate : 1);
-            }
-            this.pmt = this.setX(value);
-            return result(value);
+            this.takeX();
+            const terms = this.tvmTerms(this.i / 100);
+            const denominator = terms ? terms.due * terms.annuity : 0;
+            if (!terms || denominator === 0) return this.fail(5, 'Cannot calculate a payment with these values');
+            return this.finishTVM('pmt', -(this.pv * terms.odd + this.fv * terms.discount) / denominator);
         }
 
         calculateN() {
-            this.lastX = this.getX();
+            this.takeX();
             const rate = this.i / 100;
-            let value;
+            if (!(rate > -1)) return this.fail(5, 'Interest rate must be greater than -100%');
+            let value = NaN;
             if (rate === 0) {
-                value = this.pmt === 0
-                    ? (this.pv + this.fv === 0 ? 0 : NaN)
-                    : -(this.pv + this.fv) / this.pmt;
-            } else if (rate > -1) {
+                if (this.pmt !== 0) value = -(this.pv + this.fv) / this.pmt;
+            } else {
                 const adjustedPmt = this.beginMode ? this.pmt * (1 + rate) : this.pmt;
                 const denominator = this.pv * rate + adjustedPmt;
                 const ratio = (adjustedPmt - this.fv * rate) / denominator;
@@ -421,234 +554,216 @@
                 const logRatio = Math.abs(difference) < 0.5 ? Math.log1p(difference) : Math.log(ratio);
                 value = ratio > 0 ? logRatio / Math.log1p(rate) : NaN;
             }
-            if (!Number.isFinite(value)) {
-                this.setX(NaN);
-                this.lastCommandStatus = 'invalid-input';
-                return { status: 'invalid-input', value: NaN, message: 'Cannot calculate periods with these cash flows' };
-            }
-            const nearest = Math.round(value);
-            const exponent = rate === 0 ? 0 : -nearest * Math.log1p(rate);
-            const annuity = rate === 0 ? nearest
-                : -Math.expm1(exponent) / rate * (this.beginMode ? 1 + rate : 1);
-            const paymentValue = this.pmt * annuity;
-            const futureValue = this.fv * Math.exp(exponent);
-            const residual = this.pv + paymentValue + futureValue;
-            const tolerance = 16 * Number.EPSILON
-                * (Math.abs(this.pv) + Math.abs(paymentValue) + Math.abs(futureValue));
-            // Check the cash-flow equation before rounding an almost-integer period.
-            const periods = Number.isFinite(residual) && Math.abs(residual) <= tolerance
-                ? nearest : Math.ceil(value);
-            this.n = this.setX(periods);
-            this.lastCommandStatus = 'ok';
-            return result(this.n);
+            if (!Number.isFinite(value) || value < 0) return this.fail(5, 'Cannot calculate periods with these cash flows');
+            // The 12C rounds n down when the fraction is under 0.005, otherwise up.
+            const whole = Math.floor(value);
+            return this.finishTVM('n', value - whole < 0.005 ? whole : Math.ceil(value));
         }
 
         calculateI() {
-            this.lastX = this.getX();
-            if (this.n === 0) {
-                this.i = this.setX(0);
-                return result(0);
-            }
-            const equation = rate => {
-                if (rate === 0) return this.pv + this.pmt * this.n + this.fv;
-                const annuity = ((1 + rate) ** this.n - 1) / (rate * ((1 + rate) ** this.n));
-                return this.pv + this.pmt * annuity * (this.beginMode ? 1 + rate : 1)
-                    + this.fv / ((1 + rate) ** this.n);
-            };
-            const solution = solveInterest(equation, null, 0.01);
-            if (solution.status === 'ok') this.i = this.setX(solution.value * 100);
-            else this.setX(NaN);
-            this.lastCommandStatus = solution.status;
-            return { ...solution, value: solution.status === 'ok' ? solution.value * 100 : NaN };
+            this.takeX();
+            if (this.n <= 0) return this.fail(5, 'n must be greater than zero to calculate i');
+            const solution = solveRate(rate => this.tvmResidual(rate), [0.01, 0.1, 0.001, 0.5, -0.05, 2]);
+            if (solution.status !== 'ok') return this.fail(5, 'No interest rate solves these values', 'not-converged');
+            return this.finishTVM('i', solution.value * 100);
         }
 
         storeCFo() {
-            this.cashFlows = [this.getX()];
-            this.cashFlowCounts = [1];
-            this.setX(this.cashFlows[0]);
-            this.justCalculated = false;
-            return result(this.cashFlows[0]);
+            const value = this.clamp(this.takeX());
+            this.memory[0] = value;
+            this.nj[0] = 1;
+            this.financial.n = 0;
+            this.setX(value, { justCalculated: false });
+            return result(value);
         }
 
         storeCFj() {
-            const value = this.getX();
-            this.cashFlows.push(value);
-            this.cashFlowCounts.push(1);
-            this.setX(value);
-            this.justCalculated = false;
+            const value = this.clamp(this.takeX());
+            const next = this.cashFlowIndex + 1;
+            if (next < 1 || next >= REGISTER_COUNT) return this.fail(6, 'Only 20 cash-flow groups (CF0–CF19) are available');
+            this.memory[next] = value;
+            this.nj[next] = 1;
+            this.financial.n = next;
+            this.setX(value, { justCalculated: false });
             return result(value);
         }
 
         storeNj() {
-            const count = Math.max(0, Math.floor(this.getX()));
-            if (this.cashFlowCounts.length) this.cashFlowCounts[this.cashFlowCounts.length - 1] = count;
-            this.setX(count);
-            this.justCalculated = false;
+            const count = this.takeX();
+            const index = this.cashFlowIndex;
+            if (!Number.isInteger(count) || count < 0 || count > 99 || index < 0 || index >= REGISTER_COUNT) {
+                return this.fail(6, 'Nj must be a whole number from 0 to 99');
+            }
+            this.nj[index] = count;
+            this.setX(count, { justCalculated: false });
             return result(count);
         }
 
-        calculateNPV() {
-            this.lastX = this.getX();
-            const rate = this.i / 100;
-            let value = this.cashFlows[0] || 0;
-            let period = 1;
-            for (let index = 1; index < this.cashFlows.length; index++) {
-                for (let repeat = 0; repeat < (this.cashFlowCounts[index] || 1); repeat++) {
-                    value += this.cashFlows[index] / ((1 + rate) ** period++);
+        netPresentValue(rate) {
+            let value = 0;
+            let period = 0;
+            for (let index = 0; index <= this.cashFlowIndex; index++) {
+                for (let repeat = 0; repeat < this.nj[index]; repeat++) {
+                    value += this.memory[index] / ((1 + rate) ** period++);
                 }
             }
-            this.setX(value);
-            return result(value);
+            return value;
+        }
+
+        calculateNPV() {
+            const x = this.takeX();
+            if (this.cashFlowIndex < 0 || this.cashFlowIndex >= REGISTER_COUNT) return this.fail(6, 'Invalid cash-flow count in n');
+            const rate = this.i / 100;
+            if (!(rate > -1)) return this.fail(5, 'Interest rate must be greater than -100%');
+            const value = this.netPresentValue(rate);
+            if (!Number.isFinite(value)) return this.fail(5, 'NPV is out of range');
+            this.lastX = x;
+            this.pv = this.setX(value);
+            return result(this.pv);
         }
 
         calculateIRR() {
-            this.lastX = this.getX();
-            if (this.cashFlows.length < 2) return result(this.setX(0));
-            const equation = rate => {
-                let value = this.cashFlows[0];
-                let period = 1;
-                for (let index = 1; index < this.cashFlows.length; index++) {
-                    for (let repeat = 0; repeat < (this.cashFlowCounts[index] || 1); repeat++) {
-                        value += this.cashFlows[index] / ((1 + rate) ** period++);
-                    }
-                }
-                return value;
-            };
-            const solution = solveInterest(equation, null, 0.1);
-            if (solution.status === 'ok') this.setX(solution.value * 100);
-            else this.setX(NaN);
-            this.lastCommandStatus = solution.status;
-            return { ...solution, value: solution.status === 'ok' ? solution.value * 100 : NaN };
-        }
-
-        sumCashFlows() {
-            const value = this.cashFlows.reduce((sum, cashFlow, index) =>
-                sum + cashFlow * (this.cashFlowCounts[index] || 1), 0);
-            return result(this.setX(value));
+            const x = this.takeX();
+            if (this.cashFlowIndex < 1 || this.cashFlowIndex >= REGISTER_COUNT) {
+                return this.fail(3, 'IRR needs at least two cash flows', 'not-converged');
+            }
+            const solution = solveRate(rate => this.netPresentValue(rate), [0.1, 0.01, 0.5, -0.5, 2]);
+            if (solution.status !== 'ok') return this.fail(3, 'IRR did not converge', 'not-converged');
+            this.lastX = x;
+            this.i = this.setX(solution.value * 100);
+            return { ...solution, value: this.i };
         }
 
         percent() { return this.unary(x => x / 100 * this.stack[1]); }
-        percentOfTotal() { return this.unary(x => this.stack[1] === 0 ? Infinity : x / this.stack[1] * 100); }
-        percentChange() { return this.unary(x => this.stack[1] === 0 ? Infinity : (x - this.stack[1]) / this.stack[1] * 100); }
+        percentOfTotal() { return this.unary(x => this.stack[1] === 0 ? DOMAIN_ERROR : x / this.stack[1] * 100); }
+        percentChange() { return this.unary(x => this.stack[1] === 0 ? DOMAIN_ERROR : (x - this.stack[1]) / this.stack[1] * 100); }
 
         store(register) {
-            this.memory[register] = this.getX();
-            this.isNewNumber = true;
-            this.isTyping = false;
-            this.decimalEntered = false;
-            return result(this.memory[register], { register });
+            const value = this.clamp(this.takeX());
+            this.memory[register] = value;
+            this.setX(value, { justCalculated: this.justCalculated });
+            return result(value, { register });
         }
 
         recall(register) {
-            this.pushStack(this.memory[register] ?? 0);
-            this.setX(this.stack[0]);
-            return result(this.getX(), { register });
+            this.pushValue(this.memory[register] ?? 0);
+            return result(this.stack[0], { register });
         }
 
         storeArithmetic(register, operation) {
-            const x = this.getX();
+            const x = this.takeX();
             const memory = this.memory[register] || 0;
+            if (operation === 'divide' && x === 0) return this.fail(0, 'Cannot divide a register by zero');
             const operations = {
                 add: () => memory + x,
                 subtract: () => memory - x,
                 multiply: () => memory * x,
                 divide: () => memory / x
             };
-            this.memory[register] = operations[operation]();
-            this.isNewNumber = true;
-            this.isTyping = false;
-            this.decimalEntered = false;
+            this.memory[register] = this.clamp(operations[operation]());
+            this.setX(x, { justCalculated: this.justCalculated });
             return result(this.memory[register], { register });
         }
 
         recallArithmetic(register, operation) {
-            const x = this.getX();
+            const x = this.takeX();
             const memory = this.memory[register] || 0;
-            this.lastX = x;
+            if (operation === 'divide' && memory === 0) return this.fail(0, 'Cannot divide by a zero register');
             const operations = {
                 add: () => x + memory,
                 subtract: () => x - memory,
                 multiply: () => x * memory,
                 divide: () => x / memory
             };
-            this.liftStack();
+            this.lastX = x;
             this.setX(operations[operation]());
-            return result(this.getX(), { register, lastX: x });
+            return result(this.stack[0], { register, lastX: x });
         }
 
-        sigmaPlus() {
-            const x = this.getX();
+        accumulate(sign) {
+            const x = this.takeX();
             const y = this.stack[1];
-            this.statistics.count++;
-            this.statistics.sumX += x;
-            this.statistics.sumY += y;
-            this.statistics.sumX2 += x * x;
-            this.statistics.sumY2 += y * y;
-            this.statistics.sumXY += x * y;
-            this.stats.push({ x, y });
-            return result(this.setX(this.statistics.count));
+            const stats = this.statistics;
+            this.statistics = {
+                count: stats.count + sign,
+                sumX: stats.sumX + sign * x,
+                sumX2: stats.sumX2 + sign * x * x,
+                sumY: stats.sumY + sign * y,
+                sumY2: stats.sumY2 + sign * y * y,
+                sumXY: stats.sumXY + sign * x * y
+            };
+            this.lastX = x;
+            this.setX(this.memory[STAT_REGISTERS.count], { stackLift: false });
+            return result(this.stack[0]);
         }
 
-        sigmaMinus() {
-            const x = this.getX();
-            const y = this.stack[1];
-            this.statistics.count = Math.max(0, this.statistics.count - 1);
-            this.statistics.sumX -= x;
-            this.statistics.sumY -= y;
-            this.statistics.sumX2 -= x * x;
-            this.statistics.sumY2 -= y * y;
-            this.statistics.sumXY -= x * y;
-            const index = this.stats.findIndex(point => point.x === x && point.y === y);
-            if (index >= 0) this.stats.splice(index, 1);
-            return result(this.setX(this.statistics.count));
-        }
+        sigmaPlus() { return this.accumulate(1); }
+        sigmaMinus() { return this.accumulate(-1); }
 
-        meanWeighted() {
-            const { count, sumX, sumY, sumXY } = this.statistics;
-            if (!count) return result(this.setX(0));
-            const value = sumX === 0 ? 0 : sumXY / sumX;
-            this.stack[1] = sumY / count;
-            return result(this.setX(value));
+        // Pushes Y then X result values (x̄ and s), honoring stack lift for the first push.
+        pushPair(yValue, xValue) {
+            this.pushValue(yValue);
+            this.liftStack();
+            this.setX(xValue);
+            return result(this.stack[0], { y: this.stack[1] });
         }
 
         meanLinearReg() {
             const { count, sumX, sumY } = this.statistics;
-            if (!count) return result(this.setX(0));
-            this.stack[1] = sumY / count;
-            return result(this.setX(sumX / count));
+            if (count === 0) return this.fail(2, 'Mean needs at least one data point');
+            return this.pushPair(sumY / count, sumX / count);
         }
 
         standardDeviation() {
             const { count, sumX, sumY, sumX2, sumY2 } = this.statistics;
-            if (count < 2) return result(this.setX(0));
-            const sx = Math.sqrt(Math.max(0, (sumX2 - sumX * sumX / count) / (count - 1)));
-            const sy = Math.sqrt(Math.max(0, (sumY2 - sumY * sumY / count) / (count - 1)));
-            this.stack[1] = sy;
-            return result(this.setX(sx));
+            if (count <= 1) return this.fail(2, 'Standard deviation needs at least two data points');
+            const deviation = (squares, sum) => Math.sqrt(Math.max(0, (count * squares - sum * sum) / (count * (count - 1))));
+            return this.pushPair(deviation(sumY2, sumY), deviation(sumX2, sumX));
+        }
+
+        meanWeighted() {
+            const { sumX, sumXY } = this.statistics;
+            if (sumX === 0) return this.fail(2, 'Weighted mean needs non-zero total weight');
+            this.lastX = this.takeX();
+            return result(this.setX(sumXY / sumX));
         }
 
         regression() {
-            const { count, sumX, sumY, sumX2, sumXY } = this.statistics;
-            const denominator = count * sumX2 - sumX * sumX;
-            if (count < 2 || denominator === 0) return null;
-            const slope = (count * sumXY - sumX * sumY) / denominator;
-            return { slope, intercept: (sumY - slope * sumX) / count };
+            const { count, sumX, sumY, sumX2, sumY2, sumXY } = this.statistics;
+            const xSpread = count * sumX2 - sumX * sumX;
+            const ySpread = count * sumY2 - sumY * sumY;
+            if (count <= 1 || xSpread <= 0 || ySpread <= 0) return null;
+            const covariance = count * sumXY - sumX * sumY;
+            const slope = covariance / xSpread;
+            return {
+                slope,
+                intercept: (sumY - slope * sumX) / count,
+                correlation: covariance / Math.sqrt(xSpread * ySpread)
+            };
         }
 
-        yEstimate() {
+        // ŷ,r and x̂,r leave r in Y: X is replaced by r, the stack lifts, then X gets the estimate.
+        estimate(compute) {
+            const x = this.takeX();
             const regression = this.regression();
-            if (!regression) return result(this.setX(0));
-            const value = regression.intercept + regression.slope * this.getX();
-            this.stack[1] = regression.slope;
-            return result(this.setX(value));
+            if (!regression) return this.fail(2, 'Linear estimate needs at least two distinct data points');
+            const value = compute(regression, x);
+            if (!Number.isFinite(value)) return this.fail(2, 'Linear estimate is undefined for this data');
+            this.lastX = x;
+            this.stack[0] = regression.correlation;
+            this.liftStack();
+            this.setX(value);
+            return result(this.stack[0], { y: this.stack[1] });
         }
 
-        xEstimate() {
-            const regression = this.regression();
-            if (!regression || regression.slope === 0) return result(this.setX(0));
-            const value = (this.getX() - regression.intercept) / regression.slope;
-            this.stack[1] = 1 / regression.slope;
-            return result(this.setX(value));
+        yEstimate() { return this.estimate(({ slope, intercept }, x) => intercept + slope * x); }
+        xEstimate() { return this.estimate(({ slope, intercept }, y) => (y - intercept) / slope); }
+
+        clearStatistics() {
+            for (const register of Object.values(STAT_REGISTERS)) this.memory[register] = 0;
+            this.stack = [0, 0, 0, 0];
+            this.setX(0, { justCalculated: false });
+            return result(0);
         }
 
         setBeginMode() { this.beginMode = true; return result(true); }
@@ -678,41 +793,60 @@
                 : day + (month * 10000 + year) / 1000000;
         }
 
+        formatDate(date) {
+            const month = date.getMonth() + 1;
+            const day = date.getDate();
+            const weekday = date.getDay() === 0 ? 7 : date.getDay();
+            const [first, second] = this.dateFormat === 'MDY' ? [month, day] : [day, month];
+            return `${first}.${pad2(second)}.${date.getFullYear()} ${weekday}`;
+        }
+
         date() {
+            const days = this.takeX();
             const start = this.parseDate(this.stack[1]);
-            if (!start) return { status: 'invalid-input', value: NaN, message: 'Invalid date' };
-            start.setDate(start.getDate() + Math.floor(this.getX()));
-            this.stack[1] = start.getDay() === 0 ? 7 : start.getDay();
-            return result(this.setX(this.packDate(start)));
+            if (!start || !Number.isFinite(days)) return this.fail(8, 'Invalid date');
+            start.setDate(start.getDate() + Math.trunc(days));
+            this.lastX = days;
+            this.dropStack();
+            this.setX(this.packDate(start));
+            // The 12C shows the weekday (1 = Monday … 7 = Sunday) beside the resulting date.
+            this.display = this.formatDate(start);
+            return result(this.stack[0]);
         }
 
         daysBetween() {
+            const x = this.takeX();
             const first = this.parseDate(this.stack[1]);
-            const second = this.parseDate(this.stack[0]);
-            if (!first || !second) return { status: 'invalid-input', value: NaN, message: 'Invalid date' };
-            const [y1, m1, d1] = [first.getFullYear(), first.getMonth() + 1, first.getDate()];
-            const [y2, m2, d2] = [second.getFullYear(), second.getMonth() + 1, second.getDate()];
-            const actual = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+            const second = this.parseDate(x);
+            if (!first || !second) return this.fail(8, 'Invalid date');
+            const [y1, m1] = [first.getFullYear(), first.getMonth() + 1];
+            const [y2, m2] = [second.getFullYear(), second.getMonth() + 1];
+            let d1 = first.getDate();
+            let d2 = second.getDate();
+            const actual = dayNumber(second) - dayNumber(first);
+            if (d1 === 31) d1 = 30;
+            if (d2 === 31 && d1 === 30) d2 = 30;
+            this.lastX = x;
             this.stack[1] = (y2 - y1) * 360 + (m2 - m1) * 30 + d2 - d1;
             return result(this.setX(actual));
         }
 
         polarToRect() {
             const radius = this.stack[1];
-            const theta = this.getX() * Math.PI / 180;
+            const theta = this.takeX() * Math.PI / 180;
             this.stack[1] = radius * Math.sin(theta);
             return result(this.setX(radius * Math.cos(theta)));
         }
 
         rectToPolar() {
             const x = this.stack[1];
-            const y = this.getX();
+            const y = this.takeX();
             this.stack[1] = Math.atan2(y, x) * 180 / Math.PI;
             return result(this.setX(Math.hypot(x, y)));
         }
 
         hoursToHMS() {
-            const hours = this.getX();
+            const hours = this.takeX();
             const h = Math.floor(hours);
             const minuteTotal = (hours - h) * 60;
             const m = Math.floor(minuteTotal);
@@ -721,7 +855,7 @@
         }
 
         hmsToHours() {
-            const hms = this.getX();
+            const hms = this.takeX();
             const h = Math.floor(hms);
             const m = Math.floor((hms - h) * 100);
             const s = Math.round((((hms - h) * 100) - m) * 100);
@@ -733,35 +867,25 @@
         multiply12() { return this.unary(x => x * 12); }
         divide12() { return this.unary(x => x / 12); }
         round() {
+            if (this.scientific) return this.unary(x => Number(x.toExponential(6)));
             const factor = 10 ** this.displayDecimals;
             return this.unary(x => Math.round(x * factor) / factor);
         }
 
         recallLastX() {
-            this.pushStack(this.lastX);
-            return result(this.setX(this.lastX));
+            return result(this.pushValue(this.lastX));
         }
 
         clearX() {
             this.stack[0] = 0;
-            this.display = '0';
-            this.isNewNumber = false;
-            this.isTyping = false;
-            this.decimalEntered = false;
-            this.isEnteringExponent = false;
-            this.justCalculated = false;
+            this.setX(0, { stackLift: false, justCalculated: false });
             return result(0);
         }
 
         clearAll() {
             this.stack = [0, 0, 0, 0];
-            this.display = (0).toFixed(this.displayDecimals);
-            this.isNewNumber = true;
-            this.isTyping = false;
-            this.decimalEntered = false;
-            this.isEnteringExponent = false;
-            this.stackLiftEnabled = true;
-            this.justCalculated = false;
+            this.setX(0, { justCalculated: false });
+            this.errorPending = false;
             this.fActive = false;
             this.gActive = false;
             this.waitingForRegister = null;
@@ -771,12 +895,10 @@
         }
 
         clearRegisters() {
-            this.memory = new Array(20).fill(0);
+            this.memory = new Array(REGISTER_COUNT).fill(0);
+            this.nj = new Array(REGISTER_COUNT).fill(1);
             this.financial = { n: 0, i: 0, pv: 0, pmt: 0, fv: 0 };
-            this.cashFlows = [];
-            this.cashFlowCounts = [];
-            this.statistics = { count: 0, sumX: 0, sumY: 0, sumX2: 0, sumY2: 0, sumXY: 0 };
-            this.stats = [];
+            this.lastX = 0;
             this.clearAll();
             return result(0);
         }
@@ -786,85 +908,160 @@
             return result(0);
         }
 
+        // Semiannual coupon dates counted back from maturity (actual/actual basis).
+        bondPeriod(settlement, maturity) {
+            const endOfMonth = maturity.getDate() === daysInMonth(maturity.getFullYear(), maturity.getMonth());
+            const couponDate = periodsBack => {
+                const monthIndex = maturity.getFullYear() * 12 + maturity.getMonth() - 6 * periodsBack;
+                const year = Math.floor(monthIndex / 12);
+                const month = monthIndex - year * 12;
+                const lastDay = daysInMonth(year, month);
+                return new Date(year, month, endOfMonth ? lastDay : Math.min(maturity.getDate(), lastDay));
+            };
+            let coupons = 1;
+            while (dayNumber(couponDate(coupons)) > dayNumber(settlement)) coupons++;
+            const previous = dayNumber(couponDate(coupons));
+            const next = dayNumber(couponDate(coupons - 1));
+            const periodDays = next - previous;
+            const accruedDays = dayNumber(settlement) - previous;
+            return { coupons, periodDays, accruedDays, remainingDays: periodDays - accruedDays };
+        }
+
+        bondValue(period, yieldPercent) {
+            const coupon = this.pmt / 2;
+            const rate = yieldPercent / 200;
+            const { coupons, periodDays: E, accruedDays: A, remainingDays: DSC } = period;
+            const accrued = A / E * coupon;
+            if (coupons === 1) return { price: (100 + coupon) / (1 + DSC / E * rate) - accrued, accrued };
+            const offset = DSC / E;
+            let price = 100 / ((1 + rate) ** (coupons - 1 + offset));
+            for (let k = 1; k <= coupons; k++) price += coupon / ((1 + rate) ** (k - 1 + offset));
+            return { price: price - accrued, accrued };
+        }
+
+        bondDates() {
+            const maturity = this.parseDate(this.takeX());
+            const settlement = this.parseDate(this.stack[1]);
+            if (!maturity || !settlement || dayNumber(settlement) >= dayNumber(maturity)) return null;
+            return this.bondPeriod(settlement, maturity);
+        }
+
         bondPrice() {
-            const rate = this.i / 100;
-            const value = rate === 0
-                ? this.fv + this.pmt * this.n
-                : this.pmt * (1 - (1 + rate) ** -this.n) / rate + this.fv / ((1 + rate) ** this.n);
-            return result(this.setX(value));
+            const period = this.bondDates();
+            if (!period) return this.fail(8, 'Settlement must be a valid date before maturity');
+            if (!(this.i > -200)) return this.fail(5, 'Yield is out of range');
+            const { price, accrued } = this.bondValue(period, this.i);
+            if (!Number.isFinite(price)) return this.fail(5, 'Bond price is out of range');
+            this.liftStack();
+            this.liftStack();
+            this.stack[1] = accrued;
+            this.pv = this.clamp(price);
+            return result(this.setX(price), { y: accrued });
         }
 
         bondYTM() {
-            const equation = rate => {
-                const price = rate === 0
-                    ? this.fv + this.pmt * this.n
-                    : this.pmt * (1 - (1 + rate) ** -this.n) / rate
-                        + this.fv / ((1 + rate) ** this.n);
-                return price + this.pv;
-            };
-            const solution = solveInterest(equation, null, 0.05);
-            if (solution.status === 'ok') {
-                this.i = this.setX(solution.value * 100);
-                return { ...solution, value: solution.value * 100 };
+            const period = this.bondDates();
+            if (!period) return this.fail(8, 'Settlement must be a valid date before maturity');
+            const target = this.pv;
+            const gap = yieldPercent => this.bondValue(period, yieldPercent).price - target;
+            let low = -199.999;
+            let high = 10000;
+            if (!(gap(low) >= 0 && gap(high) <= 0)) return this.fail(5, 'No yield gives this bond price');
+            for (let iteration = 0; iteration < 200; iteration++) {
+                const middle = (low + high) / 2;
+                if (gap(middle) > 0) low = middle;
+                else high = middle;
             }
-            this.setX(NaN);
-            return { ...solution, value: NaN };
+            this.liftStack();
+            this.i = this.setX((low + high) / 2);
+            return result(this.i);
         }
 
-        straightLineDepreciation() {
-            return result(this.setX(this.n === 0 ? 0 : (this.pv - this.fv) / this.n));
-        }
-
-        sumOfYearsDepreciation() {
-            const period = Math.floor(this.getX());
-            if (period < 1 || period > this.n || this.n === 0) return result(this.setX(0));
+        // SL, SOYD and DB: X = depreciation for year j, Y = remaining depreciable value.
+        depreciation(method) {
+            const year = this.takeX();
+            const life = this.n;
+            if (!(life > 0) || !Number.isInteger(year) || year < 0) {
+                return this.fail(5, 'Depreciation needs a life (n) above zero and a whole-number year');
+            }
             const base = this.pv - this.fv;
-            const sum = this.n * (this.n + 1) / 2;
-            const value = base * (this.n - period + 1) / sum;
-            this.stack[1] = this.pv - base * (period * (2 * this.n - period + 1) / 2) / sum;
-            return result(this.setX(value));
+            let remaining = base;
+            let bookValue = this.pv;
+            let amount = 0;
+            if (year > life) remaining = 0;
+            else {
+                const whole = Math.trunc(life);
+                const sumOfDigits = (whole + 1) * (whole + 2 * (life - whole)) / 2;
+                for (let current = 1; current <= year; current++) {
+                    if (method === 'SL') amount = base / life;
+                    else if (method === 'SOYD') amount = base * (life - current + 1) / sumOfDigits;
+                    else amount = Math.min(bookValue * (this.i / 100) / life, remaining);
+                    remaining -= amount;
+                    bookValue -= amount;
+                }
+            }
+            const [oldX, oldY] = this.stack;
+            this.stack[1] = remaining;
+            this.stack[2] = oldX;
+            this.stack[3] = oldY;
+            return result(this.setX(amount), { y: remaining });
         }
 
-        decliningBalanceDepreciation() {
-            const period = Math.floor(this.getX());
-            if (period < 1 || period > this.n || this.n === 0) return result(this.setX(0));
-            const rate = (this.i / 100) / this.n;
-            let bookValue = this.pv;
-            let value = 0;
-            for (let year = 1; year <= period; year++) {
-                value = Math.min(bookValue * rate, bookValue - this.fv);
-                bookValue -= value;
-            }
-            this.stack[1] = bookValue;
-            return result(this.setX(value));
-        }
+        straightLineDepreciation() { return this.depreciation('SL'); }
+        sumOfYearsDepreciation() { return this.depreciation('SOYD'); }
+        decliningBalanceDepreciation() { return this.depreciation('DB'); }
 
         amortization() {
-            const start = Math.floor(this.stack[1]);
-            const end = Math.floor(this.getX());
-            if (start < 1 || end < start || end > this.n) return result(this.setX(0));
+            const count = this.takeX();
+            if (!Number.isInteger(count) || count < 1 || count > 1000000) {
+                return this.inputError('Enter a whole number of payments from 1 to 1,000,000');
+            }
+            if (![this.n, this.i, this.pv, this.pmt, this.n + count].every(Number.isFinite)) {
+                return this.inputError('Amortization inputs are out of range');
+            }
             const rate = this.i / 100;
+            const factor = 10 ** this.displayDecimals;
+            const round = value => {
+                const scaled = Math.abs(value) * factor;
+                return scaled >= Number.MAX_SAFE_INTEGER ? value
+                    : Math.sign(value) * Math.round(scaled + scaled * Number.EPSILON) / factor;
+            };
             let balance = this.pv;
             let interest = 0;
             let principal = 0;
-            for (let payment = 1; payment <= end; payment++) {
-                const periodInterest = this.beginMode && payment === 1 ? 0 : balance * rate;
-                const periodPrincipal = -this.pmt - periodInterest;
-                balance -= periodPrincipal;
-                if (payment >= start) {
-                    interest += periodInterest;
-                    principal += periodPrincipal;
+            for (let payment = 0; payment < count; payment++) {
+                const periodInterest = this.beginMode && this.n === 0 && payment === 0
+                    ? 0 : Math.sign(this.pmt) * round(Math.abs(balance * rate));
+                const periodPrincipal = round(this.pmt - periodInterest);
+                balance = round(balance + periodPrincipal);
+                interest = round(interest + periodInterest);
+                principal = round(principal + periodPrincipal);
+                if (!Number.isFinite(balance) || !Number.isFinite(interest) || !Number.isFinite(principal)) {
+                    return this.inputError('Amortization result is out of range');
                 }
             }
-            this.stack[2] = Math.abs(balance);
-            this.stack[1] = Math.abs(interest);
-            return result(this.setX(Math.abs(principal)));
+            this.lastX = count;
+            this.n += count;
+            this.pv = balance;
+            this.stack[2] = count;
+            this.stack[1] = principal;
+            return result(this.setX(interest));
         }
 
-        amortizationInterest() {
-            this.lastX = this.getX();
-            this.amortization();
-            return result(this.setX(-this.stack[1]));
+        // INT: X = 360-day interest, Y = −PV, Z = 365-day interest, T = the day count.
+        simpleInterest() {
+            const x = this.takeX();
+            const interest = -this.pv * (this.i / 100) * this.n;
+            const interest360 = interest / 360;
+            const interest365 = interest / 365;
+            if (![interest360, interest365, this.pv].every(Number.isFinite)) {
+                return this.inputError('Simple interest result is out of range');
+            }
+            this.lastX = x;
+            this.stack[3] = x;
+            this.stack[2] = interest365;
+            this.stack[1] = -this.pv;
+            return result(this.setX(interest360));
         }
 
         testXZero() { return result(this.getX() === 0, { test: true }); }
@@ -872,7 +1069,18 @@
         testXGreaterThanZero() { return result(this.getX() > 0, { test: true }); }
         testXLessThanY() { return result(this.getX() < this.stack[1], { test: true }); }
 
+        // A TVM key calculates when the previous key was a TVM key (or 12×/12÷); otherwise it stores.
+        tvmShouldCalculate() {
+            if (this.tvmDecision !== undefined) return this.tvmDecision;
+            return !(this.isTyping || !this.isNewNumber || this.justCalculated);
+        }
+
         execute(command) {
+            if (this.errorPending) {
+                this.errorPending = false;
+                this.errorCode = null;
+            }
+            const tvm = (store, calculate) => () => this.tvmShouldCalculate() ? calculate() : store();
             const handlers = {
                 '+': () => this.add(),
                 '−': () => this.subtract(),
@@ -887,17 +1095,17 @@
                 '√x': () => this.squareRoot(),
                 LN: () => this.naturalLog(),
                 'e^x': () => this.exponential(),
-                n: () => this.isTyping || !this.isNewNumber || this.justCalculated ? this.storeN() : this.calculateN(),
-                i: () => this.isTyping || !this.isNewNumber || this.justCalculated ? this.storeI() : this.calculateI(),
-                PV: () => this.isTyping || !this.isNewNumber || this.justCalculated ? this.storePV() : this.calculatePV(),
-                PMT: () => this.isTyping || !this.isNewNumber || this.justCalculated ? this.storePMT() : this.calculatePMT(),
-                FV: () => this.isTyping || !this.isNewNumber || this.justCalculated ? this.storeFV() : this.calculateFV(),
+                n: tvm(() => this.storeN(), () => this.calculateN()),
+                i: tvm(() => this.storeI(), () => this.calculateI()),
+                PV: tvm(() => this.storePV(), () => this.calculatePV()),
+                PMT: tvm(() => this.storePMT(), () => this.calculatePMT()),
+                FV: tvm(() => this.storeFV(), () => this.calculateFV()),
                 CFo: () => this.storeCFo(),
                 CFj: () => this.storeCFj(),
                 Nj: () => this.storeNj(),
                 NPV: () => this.calculateNPV(),
                 IRR: () => this.calculateIRR(),
-                'Σ': () => this.sumCashFlows(),
+                'Σ': () => this.clearStatistics(),
                 '%': () => this.percent(),
                 '%T': () => this.percentOfTotal(),
                 'Δ%': () => this.percentChange(),
@@ -953,7 +1161,7 @@
                 PRICE: () => this.bondPrice(),
                 YTM: () => this.bondYTM(),
                 AMORT: () => this.amortization(),
-                INT: () => this.amortizationInterest(),
+                INT: () => this.simpleInterest(),
                 CLx: () => this.clearX(),
                 REG: () => this.clearRegisters(),
                 FIN: () => this.clearFinancial(),
@@ -975,20 +1183,37 @@
             return { ...outcome, command };
         }
 
+        clearRegisterWait() {
+            this.waitingForRegister = null;
+            this.waitingForRegisterOp = null;
+            this.waitingForRegisterDot = false;
+        }
+
         press(key, metadata = {}) {
+            if (this.errorPending) {
+                this.fActive = false;
+                this.gActive = false;
+                this.clearRegisterWait();
+                this.tvmChain = false;
+                return { ...this.clearError(), key };
+            }
+
             const primary = metadata.primary ?? key;
             const shiftedF = metadata.f ?? '';
             const shiftedG = metadata.g ?? '';
             let command = primary;
 
             if (this.fActive) {
-                if (DIGITS.has(key)) {
+                if (DIGITS.has(key) || key === 'decimal') {
                     this.fActive = false;
-                    const value = this.isEnteringExponent ? this.finalizeExponentEntry() : this.getX();
-                    this.displayDecimals = Number(key);
-                    if (this.isTyping) this.setX(value);
-                    else this.display = this.formatNumber(value);
-                    return { status: 'ok', command: 'precision', value: this.displayDecimals, key };
+                    const value = this.takeX();
+                    if (key === 'decimal') this.scientific = true;
+                    else {
+                        this.scientific = false;
+                        this.displayDecimals = Number(key);
+                    }
+                    this.setX(value, { stackLift: this.stackLiftEnabled, justCalculated: this.justCalculated });
+                    return { status: 'ok', command: 'precision', value: this.displayDecimals, scientific: this.scientific, key };
                 }
                 this.fActive = false;
                 command = shiftedF || (key === 'plus' ? 'XYZT' : primary);
@@ -1008,9 +1233,48 @@
                 return { status: 'ok', command: 'g', modifier: true };
             }
 
+            const chain = this.tvmChain;
+            this.tvmChain = false;
+
             if (this.waitingForRegister && key === 'decimal') {
                 this.waitingForRegisterDot = !this.waitingForRegisterDot;
                 return { status: 'ok', command: this.waitingForRegister === 'store' ? 'STO' : 'RCL', awaiting: 'register' };
+            }
+
+            // STO EEX toggles the C indicator: compound (rather than simple) interest for odd periods.
+            if (this.waitingForRegister === 'store' && key === 'eex' && command === 'EEX') {
+                this.clearRegisterWait();
+                this.compoundOddPeriod = !this.compoundOddPeriod;
+                return { status: 'ok', command: 'C', value: this.compoundOddPeriod, key };
+            }
+
+            if (this.waitingForRegister === 'recall' && (command === 'CFj' || command === 'Nj')) {
+                const operation = this.waitingForRegisterOp || this.waitingForRegisterDot;
+                this.clearRegisterWait();
+                if (operation) return { ...this.inputError('Use plain RCL g to recall a cash flow'), command: 'RCL', key };
+                const index = this.cashFlowIndex;
+                if (index < 0 || index >= REGISTER_COUNT) return { ...this.fail(6, 'Invalid cash-flow count in n'), command: 'RCL', key };
+                let value;
+                if (command === 'CFj') {
+                    value = this.memory[index];
+                    this.financial.n = index - 1;
+                } else value = this.nj[index];
+                this.pushValue(value);
+                this.lastCommandStatus = 'ok';
+                return { status: 'ok', value: this.stack[0], command: 'RCL', register: command, registerName: `g ${command}`, key };
+            }
+
+            if (this.waitingForRegister === 'recall' && command === primary
+                && Object.hasOwn(FINANCIAL_REGISTERS, command)) {
+                const operation = this.waitingForRegisterOp;
+                const dotted = this.waitingForRegisterDot;
+                this.clearRegisterWait();
+                if (operation || dotted) {
+                    return { ...this.inputError('Use plain RCL to recall a financial register'), command: 'RCL', key };
+                }
+                const value = this.pushValue(this.financial[FINANCIAL_REGISTERS[command]]);
+                this.lastCommandStatus = 'ok';
+                return { status: 'ok', value, command: 'RCL', register: command, registerName: command, key };
             }
 
             if (this.waitingForRegister && DIGITS.has(key)) {
@@ -1018,9 +1282,7 @@
                 const registerName = this.waitingForRegisterDot ? `.${key}` : String(key);
                 const operation = this.waitingForRegisterOp;
                 const action = this.waitingForRegister;
-                this.waitingForRegister = null;
-                this.waitingForRegisterOp = null;
-                this.waitingForRegisterDot = false;
+                this.clearRegisterWait();
                 const outcome = action === 'store'
                     ? (operation ? this.storeArithmetic(register, operation) : this.store(register))
                     : (operation ? this.recallArithmetic(register, operation) : this.recall(register));
@@ -1036,7 +1298,13 @@
             if (key === 'decimal' && command === '.') return { ...this.enterDecimal(), command, key };
             if (key === 'eex' && command === 'EEX') return { ...this.enterExponent(), command, key };
 
-            return { ...this.execute(command), key };
+            const isTvm = TVM_KEYS.has(command) || command === '12×' || command === '12÷';
+            this.tvmDecision = TVM_KEYS.has(command) ? chain : undefined;
+            const outcome = this.execute(command);
+            this.tvmDecision = undefined;
+            // BEG and END do not interrupt a financial-key sequence on the 12C.
+            if ((isTvm && outcome.status === 'ok') || (chain && (command === 'BEG' || command === 'END'))) this.tvmChain = true;
+            return { ...outcome, key };
         }
 
         addThousandsSeparator(value) {
@@ -1045,12 +1313,35 @@
             return fraction === undefined ? formatted : `${formatted}.${fraction}`;
         }
 
+        // 12C scientific format: 7-digit mantissa, then a space (positive) or minus (negative) and a 2-digit exponent.
+        formatScientific(value) {
+            const sign = value < 0 ? '-' : '';
+            if (Math.abs(value) >= MAX_VALUE) return `${sign}9.999999 99`;
+            const [mantissa, exponentText] = Math.abs(value).toExponential(6).split('e');
+            const exponent = Number(exponentText);
+            return `${sign}${mantissa}${exponent < 0 ? '-' : ' '}${pad2(Math.abs(exponent))}`;
+        }
+
         formatNumber(value) {
-            if (typeof value !== 'number' || !Number.isFinite(value)) return 'Error';
-            if (Math.abs(value) >= 1e10 || (Math.abs(value) < 1e-4 && value !== 0)) {
-                return value.toExponential(this.displayDecimals);
+            if (typeof value !== 'number' || Number.isNaN(value)) return 'Error 0';
+            value = this.clamp(value);
+            const magnitude = Math.abs(value);
+            if (this.scientific && value !== 0) return this.formatScientific(value);
+            if (magnitude >= 1e10) return this.formatScientific(value);
+            // The display holds 10 digits, so large numbers show fewer decimals.
+            const integerDigits = magnitude < 1 ? 1 : Math.floor(Math.log10(magnitude)) + 1;
+            let decimals = this.scientific ? 6 : Math.min(this.displayDecimals, Math.max(0, 10 - integerDigits));
+            let text = magnitude.toFixed(decimals);
+            if (Number(text) >= 1e10) return this.formatScientific(value);
+            if (Number(text) === 0 && magnitude !== 0) {
+                // Show the first significant digit when the fixed format would round it away.
+                decimals = Math.ceil(-Math.log10(magnitude));
+                if (decimals > 9) return this.formatScientific(value);
+                text = magnitude.toFixed(decimals);
             }
-            return this.addThousandsSeparator(value.toFixed(this.displayDecimals));
+            if (this.scientific && value === 0) return '0.000000 00';
+            const formatted = this.addThousandsSeparator(text);
+            return `${value < 0 ? '-' : ''}${formatted}${decimals === 0 ? '.' : ''}`;
         }
 
         snapshot() {
@@ -1058,14 +1349,18 @@
                 stack: this.stack,
                 lastX: this.lastX,
                 memory: this.memory,
+                nj: this.nj,
                 statistics: this.statistics,
                 financial: this.financial,
                 cashFlows: this.cashFlows,
                 cashFlowCounts: this.cashFlowCounts,
                 beginMode: this.beginMode,
+                compoundOddPeriod: this.compoundOddPeriod,
                 dateFormat: this.dateFormat,
                 displayDecimals: this.displayDecimals,
+                scientific: this.scientific,
                 display: this.display,
+                errorPending: this.errorPending,
                 isNewNumber: this.isNewNumber,
                 isTyping: this.isTyping,
                 decimalEntered: this.decimalEntered,

@@ -1,6 +1,6 @@
 /**
  * Tests for HP12c Calculator Conversion Functions and Cash Flow Sum
- * Verifies polar/rect conversions, HMS/hours, deg/rad, and f-Σ
+ * Verifies polar/rect conversions, HMS/hours, deg/rad, and cash-flow registers
  */
 
 describe('Conversion Functions and Cash Flow Sum', () => {
@@ -200,77 +200,35 @@ describe('Conversion Functions and Cash Flow Sum', () => {
         });
     });
 
-    describe('Cash Flow Sum (f-Σ)', () => {
-        test('Sum simple cash flows', () => {
-            // CFo = -1000, CFj = 300, CFj = 400, CFj = 500
+    describe('Cash flows share the storage registers (R0-R19)', () => {
+        test('CFo and CFj fill R0 onward and n tracks the last group', () => {
+            calc.clearRegisters();
             calc.setX(-1000);
             calc.storeCFo();
-            
             calc.setX(300);
-            calc.storeCFj();
-            
-            calc.setX(400);
-            calc.storeCFj();
-            
-            calc.setX(500);
-            calc.storeCFj();
-            
-            calc.sumCashFlows();
-            
-            // Sum = -1000 + 300 + 400 + 500 = 200
-            expect(calc.getX()).toBe(200);
-        });
-
-        test('Sum with repeated cash flows (Nj)', () => {
-            // CFo = -1000, CFj = 100 (occurs 5 times)
-            calc.setX(-1000);
-            calc.storeCFo();
-            
-            calc.setX(100);
-            calc.storeCFj();
-            
-            calc.setX(5); // Nj = 5
-            calc.storeNj();
-            
-            calc.sumCashFlows();
-            
-            // Sum = -1000 + (100 * 5) = -500
-            expect(calc.getX()).toBe(-500);
-        });
-
-        test('Sum with multiple repeated cash flows', () => {
-            // CFo = -5000, CFj = 1000 (×3), CFj = 2000 (×2)
-            calc.setX(-5000);
-            calc.storeCFo();
-            
-            calc.setX(1000);
             calc.storeCFj();
             calc.setX(3);
             calc.storeNj();
-            
-            calc.setX(2000);
+            calc.setX(500);
             calc.storeCFj();
-            calc.setX(2);
-            calc.storeNj();
-            
-            calc.sumCashFlows();
-            
-            // Sum = -5000 + (1000×3) + (2000×2) = -5000 + 3000 + 4000 = 2000
-            expect(calc.getX()).toBe(2000);
+
+            expect(calc.memory.slice(0, 3)).toEqual([-1000, 300, 500]);
+            expect(calc.nj.slice(0, 3)).toEqual([1, 3, 1]);
+            expect(calc.n).toBe(2);
         });
 
-        test('Sum with no cash flows returns 0', () => {
-            calc.sumCashFlows();
-            expect(calc.getX()).toBe(0);
-        });
-
-        test('Sum with only CFo', () => {
+        test('a twenty-first cash-flow group reports Error 6', () => {
+            calc.clearRegisters();
             calc.setX(-1000);
             calc.storeCFo();
-            
-            calc.sumCashFlows();
-            
-            expect(calc.getX()).toBe(-1000);
+            for (let group = 1; group <= 19; group++) {
+                calc.setX(group);
+                calc.storeCFj();
+            }
+            calc.setX(20);
+            expect(calc.storeCFj().status).toBe('invalid-input');
+            expect(calc.display).toBe('Error 6');
+            expect(calc.n).toBe(19);
         });
     });
 });

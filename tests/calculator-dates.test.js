@@ -35,7 +35,7 @@ describe('Date Functions', () => {
         };
 
         // Load calculator
-        require('./calculator.js');
+        require('../src/calculator.js');
     });
 
     afterAll(() => {

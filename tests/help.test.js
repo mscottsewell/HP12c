@@ -66,7 +66,7 @@ function createHelp(fetch, landscape = false) {
             createElement
         }
     });
-    vm.runInContext(fs.readFileSync(require.resolve('./help.js'), 'utf8'), context);
+    vm.runInContext(fs.readFileSync(require.resolve('../src/help.js'), 'utf8'), context);
     return {
         context, elements,
         initialize() {
@@ -162,7 +162,7 @@ test('FAQ is lazy, shares in-flight requests, and renders the latest selected ca
     const first = context.showCategory('tvm');
     const second = context.showCategory('math');
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith('./faq-data.json');
+    expect(fetch).toHaveBeenCalledWith('./src/faq-data.json');
     finish({ ok: true, json: async () => data });
     await Promise.all([first, second]);
     expect(elements.get('category-title').textContent).toBe('Math');

@@ -7,7 +7,7 @@ let faqDataPromise = null;
 // Load FAQ data from JSON file
 function loadFAQData() {
     if (!faqDataPromise) {
-        faqDataPromise = fetch('./faq-data.json')
+        faqDataPromise = fetch('./src/faq-data.json')
             .then(response => {
                 if (!response.ok) throw new Error(`Failed to load FAQ data (${response.status})`);
                 return response.json();

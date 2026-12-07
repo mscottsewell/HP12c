@@ -35,7 +35,7 @@ describe('Memory Arithmetic Operations', () => {
         };
 
         // Load calculator
-        require('./calculator.js');
+        require('../src/calculator.js');
     });
 
     afterAll(() => {

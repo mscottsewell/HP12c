@@ -42,7 +42,7 @@ describe('HP-12C statistics', () => {
 		};
 
 		// Load the browser script and let it create window.calculator.
-		require('./calculator.js');
+		require('../src/calculator.js');
 	});
 
 	afterAll(() => {

@@ -13,13 +13,13 @@ const replacements = new Map();
 
 // Keep classic-script global names so existing inline classroom controls still work.
 for (const file of [
-  'faq-data.json', 'styles.css', 'calculator-engine.js', 'calculator.js', 'help.js',
+  'src/faq-data.json', 'src/styles.css', 'src/calculator-engine.js', 'src/calculator.js', 'src/help.js',
   'Assets/AmyCalc_HP_12c_Background.png', 'Assets/college-logo.svg',
   'Assets/icon-192.png', 'Assets/icon-512.png'
 ]) {
   let content = await read(file);
-  if (file === 'help.js') {
-    content = Buffer.from(content.toString().replace('./faq-data.json', `./${replacements.get('faq-data.json')}`));
+  if (file === 'src/help.js') {
+    content = Buffer.from(content.toString().replace('./src/faq-data.json', `./${replacements.get('src/faq-data.json')}`));
   }
   if (file.endsWith('.js') || file.endsWith('.css')) {
     const result = await transform(content.toString(), {
@@ -32,8 +32,10 @@ for (const file of [
     });
     content = Buffer.from(result.code);
   }
-  const extension = path.extname(file);
-  const name = `${file.slice(0, -extension.length)}.${hash(content)}${extension}`;
+  // Preserve deployed asset paths while keeping source files under src/.
+  const outputFile = file.startsWith('src/') ? file.slice('src/'.length) : file;
+  const extension = path.extname(outputFile);
+  const name = `${outputFile.slice(0, -extension.length)}.${hash(content)}${extension}`;
   replacements.set(file, name);
   files.set(name, content);
 }

@@ -4,8 +4,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 test('production build fingerprints references and precaches only existing runtime files', () => {
-    execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: __dirname });
-    const dist = path.join(__dirname, 'dist');
+    const root = path.join(__dirname, '..');
+    execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: root });
+    const dist = path.join(root, 'dist');
     const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
     const worker = fs.readFileSync(path.join(dist, 'service-worker.js'), 'utf8');
     const context = vm.createContext({ self: { addEventListener() {} } });
@@ -22,7 +23,10 @@ test('production build fingerprints references and precaches only existing runti
     expect(html).not.toMatch(/\?v=/);
     expect(fs.existsSync(path.join(dist, 'package.json'))).toBe(false);
     const helpFile = fs.readdirSync(dist).find(name => /^help\..*\.js$/.test(name));
-    expect(fs.readFileSync(path.join(dist, helpFile), 'utf8')).toMatch(/faq-data\.[0-9a-f]{16}\.json/);
-    execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: __dirname });
+    const faq = fs.readFileSync(path.join(dist, helpFile), 'utf8').match(/\.\/(faq-data\.[0-9a-f]{16}\.json)/);
+    expect(faq).not.toBeNull();
+    expect(fs.existsSync(path.join(dist, faq[1]))).toBe(true);
+    expect(context.precache).toContain(`./${faq[1]}`);
+    execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: root });
     expect(fs.readFileSync(path.join(dist, 'service-worker.js'), 'utf8')).toBe(worker);
 }, 30000);

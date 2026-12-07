@@ -1,6 +1,5 @@
 .env*
 .github
-*.test.js
+tests/
+docs/
 README.md
-FUNCTIONS.md
-KNOWN_LIMITATIONS.md

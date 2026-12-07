@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { CalculatorEngine, COMMANDS } = require('./calculator-engine.js');
+const { CalculatorEngine, COMMANDS } = require('../src/calculator-engine.js');
 
 function enter(engine, value) {
     for (const key of String(value)) {
@@ -634,7 +634,7 @@ describe('Calculator engine boundary', () => {
     });
 
     test('every configured function has a registered command or modifier', () => {
-        const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+        const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
         const configured = [...html.matchAll(/data-(?:primary|f|g)="([^"]+)"/g)]
             .map(match => match[1])
             .filter(Boolean);
@@ -645,7 +645,7 @@ describe('Calculator engine boundary', () => {
 });
 
 describe('HP 12C manual fidelity (keystroke sequences)', () => {
-    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
     const byPrimary = new Map(), byF = new Map(), byG = new Map();
     for (const m of html.matchAll(/data-key="([^"]*)" data-primary="([^"]*)"(?: data-f="([^"]*)" data-g="([^"]*)")?/g)) {
         const b = { key: m[1], primary: m[2], f: m[3] || '', g: m[4] || '' };

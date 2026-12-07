@@ -35,7 +35,7 @@ describe('HP-12C LastX Register', () => {
         };
 
         // Load calculator
-        require('./calculator.js');
+        require('../src/calculator.js');
         calc = window.calculator;
     });
 

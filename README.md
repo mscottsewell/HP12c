@@ -153,7 +153,7 @@ Press **FAQ** under the calculator, choose a topic, and pick an example. Each on
 
 | Problem | What to try |
 | --- | --- |
-| The display shows `Error 5` (or another number) | Press any key to clear it, then check the inputs. For example, TVM values may have the wrong sign. The [function reference](FUNCTIONS.md#display-and-errors) lists every error. |
+| The display shows `Error 5` (or another number) | Press any key to clear it, then check the inputs. For example, TVM values may have the wrong sign. The [function reference](docs/FUNCTIONS.md#display-and-errors) lists every error. |
 | An answer has the wrong sign | Money paid out must be negative: use `CHS` to change the sign. |
 | An answer is off by a lot | Clear old values first with `f` `CLx` (REG) or `f` `x↔y` (FIN), and check BEGIN/END mode. |
 | Too few or too many decimals are shown | Press `f` and a digit (for example `f` `2`). |
@@ -163,7 +163,7 @@ Press **FAQ** under the calculator, choose a topic, and pick an example. Each on
 
 ## Accuracy and Limitations
 
-AmyCalc's financial and math results were checked against examples from the official HP-12C manual and against other HP-12C emulators, and the project includes an automated test suite. A few features are not included, most notably **program mode** (PRGM, R/S, GTO). A few edge cases are handled more leniently than on a real calculator. See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the details and [FUNCTIONS.md](FUNCTIONS.md) for the complete function reference.
+AmyCalc's financial and math results were checked against examples from the official HP-12C manual and against other HP-12C emulators, and the project includes an automated test suite. A few features are not included, most notably **program mode** (PRGM, R/S, GTO). A few edge cases are handled more leniently than on a real calculator. See [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the details and [FUNCTIONS.md](docs/FUNCTIONS.md) for the complete function reference.
 
 ## Development
 
@@ -178,19 +178,22 @@ npm run build      # production files in dist/
 
 Use a web server (`npm start`) rather than opening `index.html` as a file: the practice examples and offline installation need HTTP.
 
-| File | Purpose |
+`index.html`, `manifest.json`, and `service-worker.js` stay at the root; the worker's location keeps its scope over the whole site.
+
+| File or folder | Purpose |
 | --- | --- |
-| `calculator-engine.js` | Calculator logic and financial math, with no browser dependencies |
-| `calculator.js` | Connects the engine to the keys, display, registers, and steps |
-| `help.js`, `faq-data.json` | FAQ panel and the editable practice examples |
-| `index.html`, `styles.css`, `Assets/` | Layout, appearance, and artwork |
-| `service-worker.js`, `manifest.json` | Offline support and app installation |
-| `scripts/build.mjs` | Production build (minified, fingerprinted files in `dist/`) |
-| `docs/screenshots/` | README images (not included in the build) |
+| [`src/calculator-engine.js`](src/calculator-engine.js) | Calculator logic and financial math, with no browser dependencies |
+| [`src/calculator.js`](src/calculator.js) | Connects the engine to the keys, display, registers, and steps |
+| [`src/help.js`](src/help.js), [`src/faq-data.json`](src/faq-data.json) | FAQ panel and the editable practice examples |
+| [`index.html`](index.html), [`src/styles.css`](src/styles.css), [`Assets/`](Assets/) | Layout, appearance, and artwork |
+| [`service-worker.js`](service-worker.js), [`manifest.json`](manifest.json) | Offline support and app installation |
+| [`scripts/build.mjs`](scripts/build.mjs) | Production build (minified, fingerprinted files in `dist/`) |
+| [`tests/`](tests/) | Automated calculator, interface, build, and offline tests |
+| [`docs/`](docs/) | Function reference, known limitations, and README screenshots |
 
 ### Adding practice examples
 
-Examples live in `faq-data.json`. Each one has a `name`, a `problem`, a list of `steps`, and a `result`. Wrap key names in backticks (for example `` `PMT` ``) so they appear as keys.
+Examples live in `src/faq-data.json`. Each one has a `name`, a `problem`, a list of `steps`, and a `result`. Wrap key names in backticks (for example `` `PMT` ``) so they appear as keys.
 
 ### Deployment
 

@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const path = require('node:path');
 const vm = require('node:vm');
 
 function worker(overrides = {}) {
@@ -19,7 +20,7 @@ function worker(overrides = {}) {
         },
         ...overrides
     });
-    vm.runInContext(fs.readFileSync(require.resolve('./service-worker.js'), 'utf8'), context);
+    vm.runInContext(fs.readFileSync(require.resolve('../service-worker.js'), 'utf8'), context);
     return { events, context, cache, caches };
 }
 
@@ -29,6 +30,24 @@ test('installation rejects when a required precache resource fails', async () =>
     let installed;
     events.install({ waitUntil: promise => { installed = promise; } });
     await expect(installed).rejects.toThrow('Missing release asset');
+});
+
+test('development precache covers the page and FAQ resources that exist on disk', async () => {
+    const { events, cache } = worker();
+    let installed;
+    events.install({ waitUntil: promise => { installed = promise; } });
+    await installed;
+    const urls = cache.addAll.mock.calls[0][0];
+    const root = path.join(__dirname, '..');
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+        if (!url.startsWith('https://')) expect(urls).toContain(`./${url}`);
+    }
+    const faqUrl = fs.readFileSync(path.join(root, 'src', 'help.js'), 'utf8')
+        .match(/fetch\('([^']+)'\)/)?.[1];
+    expect(faqUrl).toBeDefined();
+    expect(urls).toContain(faqUrl);
+    for (const url of urls) expect(fs.existsSync(path.join(root, url))).toBe(true);
 });
 
 test('online requests prefer the network over stale cache', async () => {
@@ -47,7 +66,7 @@ test('offline requests recover from the active release cache', async () => {
     cache.match.mockResolvedValue({ source: 'cache' });
     let response;
     events.fetch({
-        request: { method: 'GET', url: 'https://calculator.example/help.js' },
+        request: { method: 'GET', url: 'https://calculator.example/src/help.js' },
         respondWith: promise => { response = promise; }
     });
     await expect(response).resolves.toEqual({ source: 'cache' });

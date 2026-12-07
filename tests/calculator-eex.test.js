@@ -35,7 +35,7 @@ describe('EEX (Scientific Notation Entry)', () => {
         };
 
         // Load calculator
-        require('./calculator.js');
+        require('../src/calculator.js');
     });
 
     afterAll(() => {

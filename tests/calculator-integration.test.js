@@ -35,7 +35,7 @@ describe('Integration Tests', () => {
         };
 
         // Load calculator
-        require('./calculator.js');
+        require('../src/calculator.js');
     });
 
     afterAll(() => {

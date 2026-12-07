@@ -35,7 +35,7 @@ describe('Conversion Functions and Cash Flow Sum', () => {
         };
 
         // Load calculator
-        require('./calculator.js');
+        require('../src/calculator.js');
     });
 
     afterAll(() => {

@@ -1,62 +1,44 @@
-const CACHE_NAME = 'hp12c-calculator-v6';
+const CACHE_NAME = 'hp12c-calculator-dev';
 const urlsToCache = [
   './',
   './index.html',
   './styles.css',
+  './calculator-engine.js',
   './calculator.js',
-  './calculator-core.js',
   './help.js',
   './faq-data.json',
+  './manifest.json',
   './Assets/AmyCalc_HP_12c_Background.png',
-  './Assets/college-logo.svg'
+  './Assets/college-logo.svg',
+  './Assets/icon-192.png',
+  './Assets/icon-512.png'
 ];
 
-// Install event - cache resources with resilient error handling
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => {
-        console.log('Opened cache');
-        // Cache each URL individually to avoid failing entire cache on one 404
-        return Promise.all(
-          urlsToCache.map(url => 
-            cache.add(url).catch(err => {
-              console.warn(`Failed to cache ${url}:`, err);
-              return Promise.resolve(); // Continue even if one fails
-            })
-          )
-        );
-      })
-  );
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(urlsToCache)));
 });
 
-// Fetch event - serve from cache when available
-self.addEventListener('fetch', (event) => {
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request)
-      .then((response) => {
-        // Cache hit - return response
-        if (response) {
-          return response;
-        }
-        return fetch(event.request);
+    fetch(event.request).catch(async error => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(event.request);
+      if (cached) return cached;
+      if (event.request.mode === 'navigate') {
+        const page = await cache.match('./index.html');
+        if (page) return page;
       }
-    )
+      throw error;
+    })
   );
 });
 
-// Activate event - clean up old caches
-self.addEventListener('activate', (event) => {
-  const cacheWhitelist = [CACHE_NAME];
+self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cacheName) => {
-          if (cacheWhitelist.indexOf(cacheName) === -1) {
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+    caches.keys().then(names => Promise.all(
+      names.filter(name => name.startsWith('hp12c-calculator-') && name !== CACHE_NAME)
+        .map(name => caches.delete(name))
+    )).then(() => self.clients.claim())
   );
 });

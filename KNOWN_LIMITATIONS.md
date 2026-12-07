@@ -16,14 +16,14 @@ The following programming features from the physical HP-12C are not currently im
    - `GSB` (Go Subroutine)
    - `RTN` (Return from subroutine)
 
-2. **Conditional Operations**
-   - `x≤y` (Test if X less than or equal to Y)
-   - `x=0` (Test if X equals zero)
-   - `x>y` (Test if X greater than Y)  
-   - `x≠0` (Test if X not equal to zero)
+2. **Conditional Program Execution**
+   - `x≤y` and `x=0` report comparison results in the step recorder, but cannot
+     control program execution.
+   - `x>y` and `x≠0` are not available as calculator commands.
 
 3. **Program Memory Management**
-   - `MEM` key to view available memory
+   - `MEM` does not report available program memory; `g MEM` shows storage
+     register values instead
    - Dynamic allocation between program steps and storage registers
 
 ### Rationale
@@ -44,10 +44,38 @@ Programming capabilities may be added in future versions based on user demand.
 - The physical HP-12C uses BCD (Binary Coded Decimal) arithmetic
 - This may result in minor rounding differences in edge cases
 
+### Amortization
+
+- `f AMORT` accepts whole payment counts from 1 to 1,000,000 per operation;
+  other counts report an error.
+- Financial registers can be recalled with plain `RCL`; arithmetic and dotted
+  `RCL` prefixes are not supported for those registers.
+
+### Intentionally Lenient Behavior
+
+These cases are accepted where the physical calculator would show an error:
+
+- `RCL +`, `RCL −`, `RCL ×`, and `RCL ÷` are an AmyCalc extension (not on the
+  HP-12C). They replace X with the result without lifting the stack.
+- Storage register arithmetic (`STO +` and similar) works on every register,
+  not only R0–R4, and does not show `Error 4` for a missing register digit.
+- Storage arithmetic that overflows is clamped to ±9.999999999×10⁹⁹ instead
+  of showing `Error 1`.
+- Dates beyond the HP-12C range (before Oct 15, 1582 or after Nov 25, 4046) are
+  calculated instead of showing `Error 8`.
+- Declining-balance depreciation with a year of 0 or a factor of 0 returns 0
+  instead of `Error 5` (other emulators behave the same way).
+- `0 ENTER 0 y^x` shows `Error 0`, as documented in the manual. Some emulators
+  return 1.
+- After a TVM, bond, or IRR result, the Y/Z/T registers may hold different
+  leftover values than a physical calculator; the manual does not define them.
+
 ### Continuous Memory
 
-- The simulator saves state to browser localStorage rather than battery-backed RAM
-- Settings persist across browser sessions but are isolated per-browser
+- The simulator saves display and debug settings to browser localStorage rather
+  than providing battery-backed continuous register state.
+- Stored settings persist across browser sessions but are isolated per browser;
+  calculator registers reset when the page is reloaded.
 
 ### Performance
 
@@ -63,13 +91,13 @@ This simulator includes full support for:
 - **Scientific Notation (EEX)** - Full support for entering and manipulating scientific notation with proper exponent handling
 - **Arithmetic Operations** - Add, subtract, multiply, divide, power, reciprocal, square root
 - **Financial Calculations** - TVM (N, I/Y, PV, PMT, FV), NPV, IRR, bonds, amortization, depreciation
-- **Statistical Functions** - Σ+, Σ-, mean, standard deviation, linear regression
+- **Statistical Functions** - Σ+, Σ-, mean, standard deviation, linear regression (sums in R1–R6)
 - **Memory Operations** - 20 storage registers (R0-R9, R.0-R.9) with arithmetic (STO+, STO-, STO×, STO÷, RCL+, RCL-, RCL×, RCL÷)
 - **Date Calculations** - Date arithmetic with M.DY and D.MY formats
-- **Number Formatting** - Scientific notation, fixed decimal places
+- **Number Formatting** - Scientific notation (`f .`), fixed decimal places (2 by default), 10-digit display, `Error N` codes
 - **Percentage Functions** - %, Δ%, %T
 - **Conversion Functions** - Polar↔Rectangular, Hours↔H.MS, Degrees↔Radians
-- **Cash Flow Sum** - f-Σ calculates sum of all stored cash flows
+- **Cash Flow Registers** - CF₀ and CFj groups stored in R0–R19 with Nj counts
 
 ## Reporting Issues
 

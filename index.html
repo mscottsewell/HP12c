@@ -2,34 +2,41 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="A fully functional HP 12C financial calculator simulator for iOS and web">
-    <meta name="theme-color" content="#004262">
+    <meta name="theme-color" content="#f5f6f8">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="HP 12C">
     <title>HP 12C Financial Calculator</title>
     <link rel="icon" type="image/svg+xml" href="Assets/college-logo.svg">
-    <link rel="apple-touch-icon" href="Assets/college-logo.svg">
+    <link rel="apple-touch-icon" href="Assets/icon-192.png">
     <link rel="manifest" href="manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=81">
-    <script src="calculator.js?v=81"></script>
-    <script src="calculator-core.js?v=81"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <script defer src="calculator-engine.js"></script>
+    <script defer src="calculator.js"></script>
+    <script defer src="help.js"></script>
     <!-- Preload large calculator background to reduce perceived render delay -->
     <link rel="preload" as="image" href="Assets/AmyCalc_HP_12c_Background.png">
 </head>
 <body>
-    <div class="container">
+    <header class="workbench-header">
+        <img src="Assets/college-logo.svg" alt="" width="32" height="40">
+        <h1>AmyCalc</h1>
+        <span class="workbench-title">HP-12C Simulator</span>
+    </header>
+    <main class="container">
+        <div class="calculator-panel" id="calculator-panel">
         <div class="calculator-section">
             <div class="calculator-container">
                 <!-- Calculator Display -->
                 <div class="display-container">
                     <div class="display">
-                        <div class="display-screen" id="display-screen">0.00</div>
+                        <div class="display-screen" id="display-screen" role="status" aria-label="Calculator display" aria-live="polite" aria-atomic="true">0.00</div>
                         <div class="display-indicators">
                             <span class="indicator user" id="user-indicator">USER</span>
                             <span class="indicator f" id="f-indicator">f</span>
@@ -46,7 +53,7 @@
 
                 <!-- Calculator Image with Button Overlays -->
                 <div class="calculator-image-container">
-                    <img src="Assets/AmyCalc_HP_12c_Background.png" alt="AmyCalc12c Calculator" class="calculator-image" width="1889" height="1445" loading="eager">
+                    <img src="Assets/AmyCalc_HP_12c_Background.png" alt="AmyCalc12c Calculator" class="calculator-image" width="1889" height="1445" fetchpriority="high">
                     
                     <!-- Row 1 buttons -->
                     <button class="calc-btn" data-key="n" data-primary="n" data-f="AMORT" data-g="12×" style="top: 39%; left: 9.2%;">n</button>
@@ -119,15 +126,31 @@
                 </div>
             </div>
 
-            <!-- Help/Documentation Section -->
-            <div class="help-section collapsed">
+        </div>
+        </div>
+
+        <aside class="support-panel" id="support-panel" aria-label="Calculation tools">
+            <section class="steps-section">
+                <div id="registers-container-storage" class="registers-container" style="display: none;">
+                    <div class="register-group" id="storage-register-group" style="display: none;">
+                        <h3>Storage <button id="toggle-storage-btn" class="storage-toggle-btn" onclick="window.calculator && window.calculator.toggleStorageRegisters()">Hide</button></h3>
+                        <div class="register-display" id="storage-registers">
+                        </div>
+                    </div>
+                </div>
+
+                <h2 tabindex="-1">Calculation Steps</h2>
+                <div id="steps-container">
+                </div>
+            </section>
+
+            <section class="help-section collapsed" aria-label="Help and practice examples">
                 <button class="faq-btn" id="faq-btn" onclick="toggleFAQ()">FAQ</button>
                 
                 <div id="help-content" style="display: none;">
-                    <!-- Category menu -->
                     <div id="help-categories-view" class="help-category-view">
                         <div class="help-header-row">
-                            <button class="help-back-arrow" onclick="collapseFAQ()">←</button>
+                            <button class="help-back-arrow" aria-label="Close FAQ" onclick="collapseFAQ()">←</button>
                             <h3>Select a Category</h3>
                         </div>
                         <div class="help-categories">
@@ -140,10 +163,9 @@
                         </div>
                     </div>
 
-                    <!-- Practice Tips content -->
                     <div id="help-tips" class="help-tips-view" style="display: none;">
                         <div class="help-header-row">
-                            <button class="help-back-arrow" onclick="backToCategoryMenu()">←</button>
+                            <button class="help-back-arrow" aria-label="Back to categories" onclick="backToCategoryMenu()">←</button>
                             <h3>Practice Tips & Common Errors</h3>
                         </div>
                         <div class="tips-content">
@@ -169,43 +191,33 @@
                         </div>
                     </div>
 
-                    <!-- Example list for each category -->
                     <div id="help-example-list" class="help-example-list-view" style="display: none;">
                         <div class="help-header-row">
-                            <button class="help-back-arrow" onclick="showExamplesMenu()">←</button>
+                            <button class="help-back-arrow" aria-label="Back to categories" onclick="showCategoryMenu()">←</button>
                             <h3 id="category-title"></h3>
                         </div>
                         <div id="example-buttons"></div>
                     </div>
 
-                    <!-- Individual example view -->
                     <div id="help-example-detail" class="help-example-detail-view" style="display: none;">
                         <div class="help-header-row">
-                            <button class="help-back-arrow" onclick="backToExampleList()">←</button>
+                            <button class="help-back-arrow" aria-label="Back to examples" onclick="backToExampleList()">←</button>
                             <h3 id="example-title"></h3>
                         </div>
                         <div id="example-content"></div>
                     </div>
                 </div>
-            </div>
-        </div>
+            </section>
+        </aside>
+    </main>
 
-        <div class="steps-section">
-            <div id="registers-container-storage" class="registers-container" style="display: none;">
-                <div class="register-group" id="storage-register-group" style="display: none;">
-                    <h3>Storage <button id="toggle-storage-btn" class="storage-toggle-btn" onclick="window.calculator && window.calculator.toggleStorageRegisters()">Hide</button></h3>
-                    <div class="register-display" id="storage-registers">
-                    </div>
-                </div>
-            </div>
-            
-            <h2>Calculation Steps</h2>
-            <div id="steps-container">
-            </div>
-        </div>
+    <button class="support-toggle" id="support-toggle" type="button" aria-controls="support-panel" aria-expanded="false" onclick="toggleSupportPanel()">Steps &amp; FAQ</button>
+    <button class="drawer-backdrop" id="drawer-backdrop" type="button" aria-label="Close calculation tools" aria-hidden="true" inert onclick="toggleSupportPanel(false)"></button>
+    <div class="rotate-hint" id="rotate-hint" role="status">
+        <span>Turn your phone sideways for larger keys.</span>
+        <button type="button" aria-label="Dismiss rotation tip" onclick="this.parentElement.hidden = true">×</button>
     </div>
 
-    <script src="help.js?v=81"></script>
     <script>
         // Register service worker for PWA
         if ('serviceWorker' in navigator) {
@@ -215,7 +227,7 @@
                         console.log('ServiceWorker registration successful');
                     })
                     .catch((err) => {
-                        console.log('ServiceWorker registration failed: ', err);
+                        console.error('ServiceWorker registration failed: ', err);
                     });
             });
         }

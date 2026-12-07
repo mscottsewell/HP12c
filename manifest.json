@@ -3,10 +3,11 @@
   "short_name": "HP 12C",
   "description": "A fully functional HP 12C financial calculator simulator",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#004262",
-  "theme_color": "#004262",
-  "orientation": "any",
+  "background_color": "#f5f6f8",
+  "theme_color": "#f5f6f8",
+  "orientation": "landscape",
   "icons": [
     {
       "src": "Assets/college-logo.svg",
@@ -16,7 +17,7 @@
     },
     {
       "src": "Assets/icon-192.png",
-      "start_url": "/HP12c/",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },

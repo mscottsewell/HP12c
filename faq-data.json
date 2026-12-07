@@ -55,7 +55,7 @@
                     "`36000` `PMT` (annual payment)",
                     "`PV` (calculate present value)"
                 ],
-                "result": "$-308,141.24 (negative = amount you'd pay today)"
+                "result": "$-308,141.23 (negative = amount you'd pay today)"
             },
             {
                 "name": "Present Value of Annuity (Monthly Payments)",

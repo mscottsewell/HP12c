@@ -10,6 +10,7 @@ This document provides detailed information about all implemented calculator fun
 - [Depreciation Functions](#depreciation-functions)
 - [Amortization Functions](#amortization-functions)
 - [Cash Flow Functions](#cash-flow-functions)
+- [Display and Errors](#display-and-errors)
 
 ---
 
@@ -24,17 +25,31 @@ The HP12c uses five financial registers for Time Value of Money calculations:
 - **PMT**: Payment per period
 - **FV**: Future Value
 
+In the formulas below, `i` is the per-period rate as a decimal, and `B` is
+`1+i` in BEGIN mode or `1` in END mode. For a zero rate, the linear relation
+`PV + PMT × n + FV = 0` applies.
+
 #### calculateN()
 **Purpose**: Calculate the number of periods needed for an investment or loan.
 
 **Formula**:
 ```
 When i ≠ 0:
-n = ln((PMT - FV×i) / (PV×i + PMT)) / ln(1 + i)
+A = PMT × B
+n = ln((A - FV×i) / (PV×i + A)) / ln(1 + i)
 
 When i = 0:
 n = -(PV + FV) / PMT
 ```
+
+As on the HP-12C, `n` is rounded down when its fractional part is below 0.005
+and rounded up otherwise. Incompatible cash flows (or a negative solution)
+display `Error 5`.
+
+A TVM key stores X when it follows a number entry, and calculates when it
+directly follows another TVM store or result. `g BEG`/`g END` keep that chain;
+other keys such as `STO`, `RCL`, `x↔y`, or `f 2` break it. Storing to a TVM
+register disables stack lift for the next number.
 
 **Example**: How long to pay off a $10,000 loan at 1% monthly with $300 payments?
 ```
@@ -42,7 +57,7 @@ n = -(PV + FV) / PMT
 1 i
 300 CHS PMT
 0 FV
-n → 39.52 months
+n → 41 months (40.75 before rounding up)
 ```
 
 #### calculateI()
@@ -50,7 +65,7 @@ n → 39.52 months
 
 **Method**: Iteratively solves the TVM equation by adjusting the interest rate until:
 ```
-PV + PMT × ((1-(1+i)^-n)/(i)) + FV/(1+i)^n = 0
+PV + PMT × B × ((1-(1+i)^-n)/i) + FV/(1+i)^n = 0
 ```
 
 **Example**: What's the monthly rate on a $10,000 loan with $300 payments over 40 months?
@@ -59,7 +74,7 @@ PV + PMT × ((1-(1+i)^-n)/(i)) + FV/(1+i)^n = 0
 10000 PV
 300 CHS PMT
 0 FV
-i → 1.0% per month
+i → approximately 0.9209% per month
 ```
 
 #### calculatePV()
@@ -67,7 +82,7 @@ i → 1.0% per month
 
 **Formula**:
 ```
-PV = PMT × ((1 - (1+i)^-n) / i) + FV / (1+i)^n
+PV = -(PMT × B × ((1 - (1+i)^-n) / i) + FV / (1+i)^n)
 ```
 
 #### calculatePMT()
@@ -75,7 +90,7 @@ PV = PMT × ((1 - (1+i)^-n) / i) + FV / (1+i)^n
 
 **Formula**:
 ```
-PMT = (PV × i × (1+i)^n + FV × i) / ((1+i)^n - 1)
+PMT = -(PV × i × (1+i)^n + FV × i) / (((1+i)^n - 1) × B)
 ```
 
 **Example**: Monthly payment on $100,000 mortgage at 6% annual (0.5% monthly) for 30 years?
@@ -92,7 +107,7 @@ PMT → -$599.55
 
 **Formula**:
 ```
-FV = -PV × (1+i)^n - PMT × (((1+i)^n - 1) / i)
+FV = -PV × (1+i)^n - PMT × B × (((1+i)^n - 1) / i)
 ```
 
 ---
@@ -103,13 +118,17 @@ FV = -PV × (1+i)^n - PMT × (((1+i)^n - 1) / i)
 - **Σ+**: Add data point (x in X register, y in Y register)
 - **Σ-**: Remove data point
 
-The calculator maintains six statistical registers:
-- R₁₁: n (count of data points)
-- R₁₂: Σx (sum of x values)
-- R₁₃: Σy (sum of y values)
-- R₁₄: Σx² (sum of x squared)
-- R₁₅: Σy² (sum of y squared)
-- R₁₆: Σxy (sum of x times y)
+As on the HP-12C, the statistical sums live in storage registers R1–R6:
+- R1: n (count of data points)
+- R2: Σx
+- R3: Σx²
+- R4: Σy
+- R5: Σy²
+- R6: Σxy
+
+`f CLEAR Σ` clears R1–R6 and the stack. Values you `STO` into R1–R6 will be
+changed by `Σ+`/`Σ-`, and `RCL 2` recalls Σx. A statistics function with too
+few data points displays `Error 2`.
 
 ### meanWeighted()
 **Purpose**: Calculate weighted mean (as used by the FAQ “Weighted Average” example).
@@ -168,7 +187,7 @@ intercept b = (Σy - m·Σx) / n
 ŷ = b + m·x
 ```
 
-**Returns**: ŷ in X register, slope m in Y register
+**Returns**: ŷ in X register, correlation coefficient r in Y register
 
 **Example**: Predict y when x=10 (using data from above)
 ```
@@ -183,7 +202,7 @@ intercept b = (Σy - m·Σx) / n
 x̂ = (y - b) / m
 ```
 
-**Returns**: x̂ in X register, 1/slope in Y register
+**Returns**: x̂ in X register, correlation coefficient r in Y register
 
 ---
 
@@ -231,52 +250,45 @@ The HP12c supports two date formats:
 
 ## Bond Functions
 
-### bondPrice()
-**Purpose**: Calculate bond price given yield to maturity.
+Bonds use the HP-12C's actual-day, semiannual-coupon method. Enter the
+settlement date in Y and the maturity date in X (in the current M.DY or D.MY
+format). The annual coupon rate goes in PMT.
 
-**Formula**:
+### bondPrice() — `f PRICE`
+**Input**:
+- i: Desired annual yield to maturity (%)
+- PMT: Annual coupon rate (%)
+- Y: Settlement date, X: Maturity date
+
+**Returns**: Price per $100 face value in X, accrued interest in Y. The old X
+and Y (maturity and settlement) move to Z and T, and the price is also stored
+in PV. Add Y to X for the total price paid.
+
+**Example** (HP-12C manual): 6¾% bond maturing June 4, 2018, bought April 28,
+2004 for an 8¼% yield
 ```
-Price = PV(coupons) + PV(redemption)
-      = PMT × ((1-(1+i)^-n)/i) + FV/(1+i)^n
-```
-
-**Input** (using TVM registers):
-- n: Periods to maturity
-- i: Yield per period (%)
-- PMT: Coupon payment per period
-- FV: Face value (redemption value)
-
-**Returns**: Bond price as % of par
-
-**Example**: 10-period bond, 5% coupon ($50/period), $1000 face, 6% yield
-```
-10 n
-6 i
-50 PMT
-1000 FV
-f PRICE → $926.40
+8.25 i
+6.75 PMT
+g M.DY
+4.282004 ENTER
+6.042018 f PRICE → 87.62 (accrued interest 2.69 in Y)
 ```
 
-### bondYTM()
-**Purpose**: Calculate yield to maturity given bond price.
+### bondYTM() — `f YTM`
+**Input**:
+- PV: Quoted price per $100 face value
+- PMT: Annual coupon rate (%)
+- Y: Settlement date, X: Maturity date
 
-**Input** (using TVM registers):
-- n: Periods to maturity
-- PV: Bond price (negative)
-- PMT: Coupon payment per period
-- FV: Face value
+**Returns**: Annual yield to maturity in X; it is also stored in i.
 
-**Returns**: Yield to maturity as percentage
-
-**Method**: Uses Newton-Raphson iterative method to solve for yield.
-
-**Example**: What's the YTM of a bond priced at $926.40?
+**Example**: Same bond, quoted at 88⅜
 ```
-10 n
-926.40 CHS PV
-50 PMT
-1000 FV
-f YTM → 6.0%
+88.375 PV
+6.75 PMT
+g M.DY
+4.282004 ENTER
+6.042018 f YTM → 8.15
 ```
 
 ---
@@ -357,40 +369,59 @@ Note: For 200% double-declining with n=5, the per-period rate is (200/100)/5 = 4
 ## Amortization Functions
 
 ### amortization()
-**Purpose**: Calculate principal and interest for a range of loan payments.
+**Purpose**: Calculate principal and interest for the next group of loan payments.
 
 **Input**:
-- TVM registers must contain loan details (n, i, PV, PMT, FV)
-- Y register: Starting payment number
-- X register: Ending payment number
+- `i`, `PV`, and `PMT`: periodic interest rate, current balance, and payment
+- `n`: payments already amortized; reset it to zero to start a new schedule
+- X: number of payments to amortize (a whole number from 1 to 1,000,000)
+- Select BEGIN or END payment mode
 
 **Returns**:
-- X register: Total principal paid
-- Y register: Total interest paid
-- Z register: Remaining balance
+- X: interest for the group, with the sign of PMT
+- Y: principal for the group, with the sign of PMT
+- Z: number of payments just amortized
+- `PV` and `n`: updated balance and total payments amortized
 
-**Example**: First payment on $100,000 loan at 0.5% monthly
+Each period's amounts are rounded to the selected display precision. Continuing with
+another `f AMORT` uses the updated balance; BEGIN mode charges no interest on the
+first payment when `n` is zero.
+
+**Example**: First six payments on a $10,000 loan at 1% monthly
 ```
-360 n
-0.5 i
-100000 PV
-PMT (calculates payment)
-1 ENTER 1 f AMORT
-→ X: $99.55 principal
-→ Y: $500.00 interest
-→ Z: $99,900.45 remaining
+f REG
+g END
+f 2
+12 n
+1 i
+10000 PV
+PMT → -888.49
+0 n
+6 f AMORT → -480.14 interest
+x↔y → -4,850.80 principal
+RCL PV → 5,149.20 remaining
+RCL n → 6.00 payments amortized
 ```
 
-### amortizationInterest()
-**Purpose**: Calculate interest portion only for a range of payments.
+### simpleInterest()
+**Purpose**: Calculate simple interest on 360-day and 365-day year bases.
 
-**Input**: Same as amortization()
+**Input**: `n` is days, `i` is the annual interest rate as a percentage, and
+`PV` is the signed principal.
 
-**Returns**: Total interest paid in X register
+**Returns**: X contains 360-day interest, Y contains the opposite of PV, and Z
+contains 365-day interest. Use `R↓ x↔y` for the 365-day result; `+` adds the
+displayed interest to the principal.
 
-**Example**: Interest for first 12 payments
+**Example**: $10,000 at 12% for 90 days
 ```
-1 ENTER 12 f INT → Total interest for year 1
+f REG
+f 2
+90 n
+12 i
+10000 CHS PV
+f INT → 300.00 (360-day basis)
+R↓ x↔y → 295.89 (365-day basis)
 ```
 
 ---
@@ -400,7 +431,12 @@ PMT (calculates payment)
 ### Cash Flow Entry
 - **CFo**: Initial cash flow (CF₀)
 - **CFj**: Subsequent cash flow
-- **Nj**: Number of times to repeat last CFj
+- **Nj**: Number of times to repeat last CFj (1–99)
+
+As on the HP-12C, CF₀ is stored in R0 and each CFj group in the next register
+(R1, R2, …, up to R19), with its Nj count kept alongside. The n register holds
+the index of the last group, so `RCL 1` recalls CF₁ and `RCL g CFj` recalls the
+current group. Entering a 21st group displays `Error 6`.
 
 ### calculateNPV()
 **Purpose**: Calculate Net Present Value of cash flows.
@@ -414,7 +450,7 @@ NPV = CF₀ + Σ(CFⱼ / (1+i)^j)
 - Cash flows stored via CFo, CFj, Nj
 - i register: Discount rate per period
 
-**Returns**: NPV in X register
+**Returns**: NPV in X register; it is also stored in PV
 
 **Example**: CF₀=-1000, CF₁=300, CF₂=400, CF₃=500 at 10%
 ```
@@ -433,7 +469,8 @@ f NPV → -$21.04
 
 **Input**: Cash flows stored via CFo, CFj, Nj
 
-**Returns**: IRR as percentage in X register
+**Returns**: IRR as percentage in X register; it is also stored in i. If no
+rate can be found, the display shows `Error 3`.
 
 **Example**: Using same cash flows as above
 ```
@@ -442,15 +479,32 @@ f IRR → 8.9%
 
 ---
 
+## Display and Errors
+
+- The display defaults to two decimal places (`f 2`), as on a new HP-12C.
+  `f 0`–`f 9` change it; `f .` switches to scientific notation (for example
+  `1.487456 01`).
+- The display shows at most 10 digits. Small numbers show enough decimals to
+  stay visible (0.0012345 shows `0.001` in FIX 2), and values that won't fit
+  switch to scientific notation. Results beyond ±9.999999999×10⁹⁹ show
+  `9.999999 99`.
+- Date results show the day of the week after the date (`6.13.2004 7`, where
+  1 = Monday and 7 = Sunday).
+- The odd-period `C` indicator (`STO EEX`) switches odd-period TVM interest
+  from simple to compound.
+- Errors display `Error N`, using the HP-12C codes: 0 math (for example ÷0),
+  2 statistics, 3 IRR, 5 TVM/depreciation inputs, 6 storage/cash-flow
+  registers, and 8 date. Like the real calculator, the next key only clears the
+  error; press it again to use it.
+
+---
+
 ## Testing
 
-Open `test-functions.html` in a web browser to run automated tests for all implemented functions. The test suite validates:
+Run `npm test -- --runInBand` to execute the automated test suite. It validates:
 - Financial TVM calculations
 - Statistical regression and means
-- Date arithmetic
-- Bond pricing and yields
-- All depreciation methods
-- Amortization schedules
+- Date arithmetic and amortization
 - NPV and IRR calculations
 
 ---

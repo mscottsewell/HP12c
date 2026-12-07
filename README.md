@@ -1,402 +1,210 @@
-# HP12c Financial Calculator Simulator for the Classroom
+# AmyCalc HP-12C Simulator
 
-A web-based educational simulator of the HP12c Financial Calculator with an interactive step-by-step recording system designed for demonstrating the use of calculator on-screen in a classroom. 
-The FAQ and step recorder is also useful for students learning calculator operations before using the physical device.
-<img width="1889" height="1445" alt="image" src="https://github.com/user-attachments/assets/feab38dd-5f6c-4d89-80d6-690c37f92ec4" />
+A free, web-based **HP-12C financial calculator built for teaching**. Every key you press is written to a **Calculation Steps** list, so students can see exactly what was entered and repeat the same keystrokes on their own physical HP-12C.
+
+**Use it now: [amycalc-hp12c.vercel.app](https://amycalc-hp12c.vercel.app)**, or open the [GitHub Pages site](https://mscottsewell.github.io/HP12c/). It runs in any modern browser on a classroom projector, laptop, tablet, or phone, with nothing to install.
+
+![AmyCalc HP-12C on a classroom screen: a mortgage payment of -1,264.14 with the five recorded keystroke steps, starting with g END, beside the calculator](docs/screenshots/desktop-classroom.png)
+
+> This is the updated version of the original HP12c teaching calculator. It keeps the same classroom ideas, with an AmyCalc look, more faithful HP-12C math, phone layouts, and offline support.
 
 ## Features
 
-### 🧮 Calculator Functionality
-- **RPN (Reverse Polish Notation) Logic**: Authentic HP12c stack-based calculations
-- **Complete Financial Functions**: 
-  - Time Value of Money (TVM): Calculate n, i, PV, PMT, FV with Newton-Raphson methods
-  - Cash Flow Analysis: NPV and IRR with multiple cash flows
-  - Bond Pricing: Calculate bond price and yield to maturity
-  - Amortization: Principal and interest payment schedules
-  - Depreciation: Straight-line, SOYD, and declining balance methods
-- **Advanced Mathematical Functions**: Powers, roots, logarithms, exponentials
-- **Complete Statistical Suite**: 
-  - Linear regression with slope and intercept calculations
-  - Mean (arithmetic and weighted)
-  - Sample standard deviation
-  - Y and X estimation from regression line
-  - Full Σ+ and Σ- data point management
-- **Date Calculations**: 
-  - Date arithmetic (add/subtract days with day-of-week)
-  - Days between dates (actual and 30/360 bond basis)
-  - Support for M.DY and D.MY formats
-- **Memory Registers**: 20 storage registers (.0-.9, R0-R9) plus statistical registers
+### A real HP-12C keyboard
 
-### 📚 Educational Features
-- **Step Recording**: Every button press is recorded in sequence
-- **Visual Feedback**: Buttons highlight when pressed with smooth animations
-- **Function Indicators**: Shows when f or g functions are active
-- **Clear Documentation**: Each step shows button name, function, and result
-- **Interactive FAQ**: Built-in help system with real calculator examples
+- The full HP-12C keyboard, with its gold **f** and blue **g** shifted functions printed on each key.
+- **RPN (Reverse Polish Notation)** with the four-level X, Y, Z, T stack, ENTER, x↔y, R↓, and LSTx.
+- **Time value of money**: n, i, PV, PMT, FV, BEGIN/END modes, and the 12× and 12÷ shortcuts.
+- **Cash flows**: CF₀, CFj, Nj, NPV, and IRR.
+- **Loans and investments**: AMORT, INT, bond PRICE and YTM, and SL, SOYD, and DB depreciation.
+- **Math, percentages, and statistics**: powers, roots, logs, factorials, %, Δ%, %T, Σ+, mean, standard deviation, weighted mean, and linear estimates.
+- **Calendar functions**: DATE and ΔDYS, in either M.DY or D.MY format.
+- Error messages (`Error 0`, `Error 5`, and so on) appear as they do on the real calculator.
 
-### 🎯 Learning Benefits
-- **Exact Reproduction**: Students can follow the exact same steps on their physical calculator
-- **Visual Learning**: See the calculator layout and button relationships
-- **Practice Mode**: Try calculations without risk of breaking anything
-- **Export Functionality**: Save step sequences for later reference
+### Made for the classroom
 
-## File Structure
+- **Calculation Steps recorder**: each step shows the keys pressed, what they did (for example, "store or calculate payment"), and the value on the display.
+- **Lit-up keys**: keys glow when pressed, and the f or g row lights up after a shift key, so the room can follow along on a projector.
+- **Financial registers**: n, i, PV, PMT, and FV are shown under the calculator as soon as you use them.
+- **Storage registers**: press `g` `MEM` (the 9 key) to show R0–R9 and R.0–R.9.
+- **Display indicators**: f, g, BEGIN, D.MY, and C light up just like the real display.
+- **Practice examples**: the **FAQ** button opens 27 worked examples with the problem, the keystrokes, and the answer.
 
-```
-AmyCalc12c/
-├── index.html              # Main HTML structure with button overlays
-├── styles.css              # CSS styling and responsive design
-├── calculator.js           # Core calculator logic (2400+ lines)
-├── help.js                 # FAQ system (auto-generated from faq-content.md)
-├── export-faq.js           # Export help.js to Markdown for editing
-├── import-faq.js           # Import edited Markdown back to help.js
-├── faq-content.md          # Markdown FAQ source (edit this, not help.js)
-├── FUNCTIONS.md            # Complete function documentation
-├── test-functions.html     # Automated test suite (36 tests)
-├── Assets/
-│   └── AmyCalc_HP12c.png  # Calculator background image
-└── README.md               # This file
-```
+### Why it helps students
+
+- **See and repeat**: students watch the keystrokes, then copy them on their own calculator.
+- **Check your work**: compare each recorded step with what you pressed to find a slip.
+- **Learn RPN by doing**: the stack and registers make the "invisible" part of the calculator visible.
+- **Practice anywhere**: on a phone, between classes, or offline once the page has loaded.
 
 ## Quick Start
 
-1. **Run Locally**: Open `index.html` in any modern web browser
-2. **Or Use Web Server**: 
-   ```bash
-   python -m http.server 8000
-   # Navigate to http://localhost:8000
-   ```
-3. The calculator initializes showing `0.00` - click any button to begin
+| You want to… | Do this |
+| --- | --- |
+| Use it in class or at home | Open [amycalc-hp12c.vercel.app](https://amycalc-hp12c.vercel.app) |
+| Keep it like an app | Use your browser's **Install** or **Add to Home Screen** option |
+| Use it with no internet | Open the page once while online; it then works offline |
+| Run your own copy | See [Development](#development) |
 
-## Usage Instructions
+## Using the Simulator
 
-### Basic Operations
+### Your first calculation (RPN)
 
-#### Number Entry
-- Click number buttons (0-9) to enter digits
-- Click `.` for decimal point
-- Click `EEX` for scientific notation
-- Click `CHS` to change sign
+The HP-12C uses RPN: enter the first number, press **ENTER**, enter the second number, then press the operation.
 
-#### RPN Stack Operations
-- Click `ENTER` to push number to stack
-- Operations work on stack automatically
-- Example: 2 ENTER 3 + = 5
+| Problem | Keystrokes | Display |
+| --- | --- | --- |
+| 2 + 3 | `2` `ENTER` `3` `+` | `5.00` |
+| 12 × 7 | `12` `ENTER` `7` `×` | `84.00` |
+| (3 + 4) × 5 | `3` `ENTER` `4` `+` `5` `×` | `35.00` |
 
-#### Function Keys
-- Click `f` to access orange functions (shown above buttons)
-- Click `g` to access blue functions (shown below buttons)
-- Indicators show when f or g mode is active
+The answer stays on the display, so you can keep working with it without pressing ENTER again.
 
-### Financial Calculations
+### Gold f and blue g keys
 
-#### Time Value of Money
-1. Enter values for known variables:
-   - `n` - Number of periods
-   - `i` - Interest rate per period
-   - `PV` - Present Value
-   - `PMT` - Payment amount
-   - `FV` - Future Value
+Press `f` (gold) or `g` (blue), then press a key to use the function printed **above** (gold) or **below** (blue) it.
 
-2. Press the key for unknown variable to calculate
+- `f` `CLx` (**REG**) clears all registers. `f` `x↔y` (**FIN**) clears only the financial registers.
+- `f` followed by a digit sets the number of decimal places shown. For example, `f` `4` shows four places. The default is 2, and your choice is remembered next time.
+- `g` `ENTER` (**LSTx**) brings back the last number before an operation.
+- `g` `7` (**BEG**) and `g` `8` (**END**) choose when payments happen.
 
-#### Example: Loan Payment Calculation
-```
-360 n           (30 years × 12 months)
-6.5 i           (6.5% annual rate)
-200000 PV       ($200,000 loan amount)
-PMT             (Calculate payment = $1,264.14)
-```
+### Example: a mortgage payment
 
-### Step Recording System
+What is the monthly payment on a $200,000, 30-year loan at 6.5% per year?
 
-#### Features
-- **Automatic Recording**: Every button press is logged
-- **Sequential Numbering**: Steps are numbered for easy following
-- **Real-time Display**: See steps appear as you calculate
-- **Export Function**: Save steps to text file
+| Step | Keystrokes | What it does |
+| --- | --- | --- |
+| 1 | `f` `CLx` | Clear all registers (f REG) |
+| 2 | `g` `8` | Choose END mode: payments at the end of each month, as in a standard mortgage |
+| 3 | `360` `n` | 30 years × 12 = 360 monthly payments |
+| 4 | `6.5` `g` `i` | Annual rate ÷ 12 (g 12÷) gives the monthly rate |
+| 5 | `200000` `PV` | Amount borrowed |
+| 6 | `PMT` | Calculate the payment: **-1,264.14** |
 
-#### Educational Use
-1. Teacher demonstrates calculation
-2. Students follow exact button sequence
-3. Export steps for homework/reference
-4. Practice with confidence
+Clearing the registers does not change BEGIN/END mode, so step 2 matters. In BEGIN mode (`g` `7`) the same keystrokes give a different payment.
 
-### Memory Operations
+The payment is negative because it is money you pay out. This is the HP-12C **cash-flow sign convention**: money received is positive and money paid is negative.
 
-#### Storage
-- `STO` + digit: Store display value in register
-- `RCL` + digit: Recall value from register
-- Example: `5 STO 1` stores 5 in register 1
+### Calculation Steps
 
-#### Registers
-- `.0` through `.9`: General purpose
-- `R0` through `R9`: General purpose
-- Special registers for statistics
+The **Calculation Steps** panel lists every operation in order:
 
-### Advanced Functions
+- **Keys** show exactly what was pressed, including the f or g shift (for example, `g-12÷`).
+- **Descriptions** say what the step did in plain words.
+- **Values** show the display after the step.
 
-#### Mathematical
-- `y^x`: Raise y to power x
-- `1/x`: Reciprocal
-- `√x` (f + y^x): Square root
-- `LN` (f + %T): Natural logarithm
-- `e^x` (f + 1/x): Exponential
+Have students compare the steps on screen with the keys they pressed on their own calculator.
 
-#### Statistical
-- `Σ+`: Add data point
-- `Σ-` (f + Σ+): Remove data point
-- Statistics automatically calculated
+### Practice examples (FAQ)
 
-## Browser Compatibility
+Press **FAQ** under the calculator, choose a topic, and pick an example. Each one shows the problem, the keystrokes (press **Steps** to reveal them), and the answer, so students can try it first and then check.
 
-### Supported Browsers
-- Chrome/Chromium 80+
-- Firefox 75+
-- Safari 13+
-- Edge 80+
+![A practice example showing the problem, the keystrokes, and the result, with the same keystrokes in Calculation Steps](docs/screenshots/practice-example.png)
 
-### Requirements
-- JavaScript enabled
-- Modern CSS support
-- Local file access (for image loading)
+| Topic | Examples |
+| --- | --- |
+| 💰 Time Value of Money | 8 |
+| 🔢 Math Functions | 7 |
+| 💯 Percentages | 5 |
+| 📊 Statistics | 3 |
+| 📈 Investment Analysis (NPV and IRR) | 2 |
+| 💡 Tips and Common Errors | 2 |
 
-## Educational Use
+### On a phone
 
-### For Instructors
-- **Live Demonstrations**: Project on classroom screen
-- **Step-by-Step Teaching**: Every button press is visible and recorded
-- **Export Sequences**: Save calculation steps for handouts
-- **Homework Assignments**: Students can practice without physical calculator
-- **Assessment**: Verify students understand correct button sequences
+<table>
+  <tr>
+    <td width="32%"><img src="docs/screenshots/phone-portrait.png" alt="AmyCalc on a phone held upright, with the financial registers and steps below the calculator"></td>
+    <td><img src="docs/screenshots/phone-landscape.png" alt="AmyCalc on a phone held sideways, with large keys and a Steps and FAQ tab on the right"></td>
+  </tr>
+</table>
 
-### For Students
-- **Risk-Free Practice**: Learn without fear of damaging equipment
-- **Visual Learning**: See button layout and relationships
-- **Muscle Memory**: Develop familiarity before using physical device
-- **Self-Paced**: Practice anywhere with just a web browser
-- **Reference Tool**: Built-in FAQ with 55+ worked examples
+- **Upright**: the calculator, registers, FAQ, and steps are stacked so you can scroll through them. A reminder suggests turning the phone for bigger keys.
+- **Sideways**: the calculator fills the screen. Tap **Steps & FAQ** on the right edge to slide those panels in, and tap **Close** to hide them.
 
-### Learning Path
-1. **Start with Basic Arithmetic**: Get comfortable with RPN logic
-2. **Practice Stack Operations**: Understand ENTER, stack lift, drop
-3. **Learn TVM Functions**: Master loan and savings calculations
-4. **Explore Cash Flows**: Work with NPV and IRR for investments
-5. **Advanced Topics**: Statistics, bonds, depreciation
+## Classroom Use
 
-### Recommended Workflow
-1. Watch instructor demonstration on simulator
-2. Follow exact button sequence on physical HP-12c
-3. Export steps from simulator for reference
-4. Practice independently to build confidence
+### For instructors
 
-## Technical Implementation
+- **Project it**: open the site on the classroom screen. The steps panel and lit keys let everyone follow along.
+- **Teach by example**: work a problem live, then point to the recorded steps while students repeat them.
+- **Pause and check**: ask students to compare their display with the step values to find where they went wrong.
+- **Assign practice**: send students to the FAQ examples for homework or review.
 
-### Architecture
-- **Pure JavaScript**: No external dependencies
-- **CSS Grid/Flexbox**: Responsive button positioning
-- **Event-Driven**: Real-time user interaction
-- **Local Storage**: Session persistence (optional)
+### For students
 
-### Calculator Engine
-- **IEEE 754**: Standard floating-point arithmetic
-- **RPN Stack**: Four-register stack (X, Y, Z, T)
-- **Financial Algorithms**: Standard TVM formulas
-- **Error Handling**: Graceful overflow/underflow
+- **Follow along**: press the same keys on your own HP-12C as they appear in the steps.
+- **Practice anywhere**: use your phone when your calculator isn't with you.
+- **Check your keystrokes**: if your answer differs, look at the steps to find the difference.
+- **Start simple**: try the Math and Percentage examples before Time Value of Money.
 
-### Button Mapping
-Each button is precisely positioned over the calculator image using CSS absolute positioning. The coordinate system ensures perfect alignment across different screen sizes.
+### Suggested learning path
 
-## Browser Compatibility
-
-### Supported Browsers
-- Chrome/Chromium 80+
-- Firefox 75+
-- Safari 13+
-- Edge 80+
-
-### Requirements
-- JavaScript enabled
-- Modern CSS support (transforms, animations)
-- Local file access (for image loading)
+1. **RPN basics**: ENTER, the four arithmetic keys, and chaining calculations.
+2. **f and g keys**: reaching the gold and blue functions, and setting decimal places.
+3. **Percentages**: %, Δ%, and %T.
+4. **Time value of money**: n, i, PV, PMT, FV, and the sign convention.
+5. **Loans**: amortization with AMORT and INT.
+6. **Investments**: NPV and IRR with cash flows.
+7. **Statistics**: Σ+, mean, and standard deviation.
 
 ## Troubleshooting
 
-### Display Shows "Error"
-- Invalid operation detected (e.g., division by zero)
-- **Solution**: Press `ON` to clear and reset
+| Problem | What to try |
+| --- | --- |
+| The display shows `Error 5` (or another number) | Press any key to clear it, then check the inputs. For example, TVM values may have the wrong sign. The [function reference](FUNCTIONS.md#display-and-errors) lists every error. |
+| An answer has the wrong sign | Money paid out must be negative: use `CHS` to change the sign. |
+| An answer is off by a lot | Clear old values first with `f` `CLx` (REG) or `f` `x↔y` (FIN), and check BEGIN/END mode. |
+| Too few or too many decimals are shown | Press `f` and a digit (for example `f` `2`). |
+| The FAQ examples don't load | Check your connection and press **Retry**. |
+| The site looks out of date | Close every AmyCalc tab and open it again to load the newest version. |
+| The keys feel too small on a phone | Turn the phone sideways. |
 
-### Buttons Not Responding
-- Check browser console for JavaScript errors
-- Verify calculator image has loaded
-- Ensure JavaScript is enabled in browser
-- **Solution**: Refresh page (Ctrl+F5 / Cmd+Shift+R)
+## Accuracy and Limitations
 
-### Changes Not Appearing
-- Browser may be serving cached version
-- **Solution**: Hard refresh (Ctrl+F5 on Windows, Cmd+Shift+R on Mac)
-- Check version numbers in HTML: `styles.css?v=74`, `help.js?v=76`
-
-### Steps Not Recording
-- Check that steps panel is visible
-- Look for console errors
-- **Solution**: Refresh page and retry
-
-### Performance Issues
-- Calculator optimized for 60fps animations
-- Uses efficient DOM manipulation
-- Auto-scrolls to latest step
-- **Solution**: Close other browser tabs if sluggish
-
-## FAQ System
-
-### Using the Built-in Help
-- Click **FAQ** button to access comprehensive examples
-- 10 categories with 55+ worked problems:
-  - 💰 Time Value of Money - Basics
-  - 🏦 Loans & Financing  
-  - 📈 Investment Analysis (IRR, NPV, Leased Fee)
-  - 📑 Bond Valuation
-  - 💯 Percentage Calculations
-  - 📊 Statistical Calculations
-  - 🔢 Mathematical Operations
-  - 📉 Depreciation Calculations
-  - 📅 Date Calculations
-  - 💡 Practice Tips
-
-### Editing FAQ Content
-
-**To update examples:**
-
-1. **Export current FAQ to Markdown:**
-   ```bash
-   node export-faq.js
-   ```
-
-2. **Edit `faq-content.md`** in any text editor
-   - Keep category metadata: `[//]: # (Category Key: tvm)`
-   - Use backticks (\`) around button names in steps
-   - Follow existing format for consistency
-
-3. **Import changes back:**
-   ```bash
-   node import-faq.js
-   ```
-
-4. **Update cache version** in `index.html`:
-   ```html
-   <script src="help.js?v=77"></script>
-   ```
-
-**Important:** All FAQ examples have been verified against HP-12C calculations for mathematical accuracy.
+AmyCalc's financial and math results were checked against examples from the official HP-12C manual and against other HP-12C emulators, and the project includes an automated test suite. A few features are not included, most notably **program mode** (PRGM, R/S, GTO). A few edge cases are handled more leniently than on a real calculator. See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the details and [FUNCTIONS.md](FUNCTIONS.md) for the complete function reference.
 
 ## Development
 
-### Testing
+This is a static site: plain HTML, CSS, and JavaScript, with a small build step. It needs Node.js 22 or later.
 
-**Modern Jest Test Suite:**
-- **122 comprehensive tests** across 8 test files
-- All tests passing ✅ (100% pass rate)
-- Validates against HP-12C reference values
-- Coverage includes unit tests, integration tests, and workflow tests
-
-**Test Files:**
-1. `calculator-core.test.js` - Core RPN stack operations (16 tests)
-2. `calculator.test.js` - Financial and mathematical functions (24 tests)
-3. `calculator-stats.test.js` - Statistical functions (15 tests)
-4. `calculator-lastx.test.js` - LastX register behavior (6 tests)
-5. `calculator-memory-arithmetic.test.js` - Memory arithmetic (20 tests)
-6. `calculator-eex.test.js` - Scientific notation entry (20 tests)
-7. `calculator-conversions.test.js` - Conversion functions (21 tests)
-8. `calculator-integration.test.js` - Complete workflows (18 tests)
-
-**To run tests:**
-```bash
-npm test                           # Run all tests
-npm test calculator-core.test.js   # Run specific file
-npm test -- --coverage             # With coverage report
+```powershell
+npm ci
+npm start          # http://localhost:8080
+npm test           # automated engine and interface tests
+npm run build      # production files in dist/
 ```
 
-**Test Coverage:**
-- Financial TVM (n, i, PV, PMT, FV) with monthly/annual rates
-- Cash flow analysis (NPV, IRR, f-Σ)
-- Statistical functions (regression, mean, std dev, Σ+/Σ-)
-- Date arithmetic and day counting
-- Bond pricing and yield
-- All depreciation methods (SL, SOYD, DB)
-- Amortization schedules
-- Memory arithmetic (STO+, STO-, STO×, STO÷)
-- RCL arithmetic (RCL+, RCL-, RCL×, RCL÷)
-- Scientific notation (EEX) with exponent handling
-- Conversion functions (polar/rect, HMS/hours, deg/rad)
-- Edge cases: division by zero, overflow, underflow
+Use a web server (`npm start`) rather than opening `index.html` as a file: the practice examples and offline installation need HTTP.
 
-See [TESTING_SUMMARY.md](TESTING_SUMMARY.md) for detailed test coverage analysis.
+| File | Purpose |
+| --- | --- |
+| `calculator-engine.js` | Calculator logic and financial math, with no browser dependencies |
+| `calculator.js` | Connects the engine to the keys, display, registers, and steps |
+| `help.js`, `faq-data.json` | FAQ panel and the editable practice examples |
+| `index.html`, `styles.css`, `Assets/` | Layout, appearance, and artwork |
+| `service-worker.js`, `manifest.json` | Offline support and app installation |
+| `scripts/build.mjs` | Production build (minified, fingerprinted files in `dist/`) |
+| `docs/screenshots/` | README images (not included in the build) |
 
-### Implementation Status
+### Adding practice examples
 
-| Feature | Status | Notes |
-|---------|--------|-------|
-| RPN Stack Operations | ✅ Complete | Four-register stack (X, Y, Z, T) |
-| Basic Math | ✅ Complete | +, −, ×, ÷, powers, roots, logs |
-| Financial TVM | ✅ Complete | Newton-Raphson solver, END/BEGIN modes |
-| Cash Flow (NPV/IRR) | ✅ Complete | Iterative methods for complex flows, f-Σ sum |
-| Bond Functions | ✅ Complete | Price and yield to maturity |
-| Depreciation | ✅ Complete | SL, SOYD, DB with corrected formulas |
-| Amortization | ✅ Complete | Principal/interest schedules |
-| Statistics | ✅ Complete | Linear regression, Σ operations |
-| Date Functions | ✅ Complete | M.DY/D.MY formats, day counting |
-| Memory Registers | ✅ Complete | 20 storage registers with arithmetic |
-| Memory Arithmetic | ✅ Complete | STO+/−/×/÷ and RCL+/−/×/÷ |
-| Scientific Notation | ✅ Complete | EEX with proper exponent handling |
-| Conversion Functions | ✅ Complete | Polar/rect, HMS/hours, deg/rad |
-| Test Functions | ✅ Complete | x>0, x<y tests |
-| LastX Register | ✅ Complete | Proper preservation across all operations |
-| Program Mode | ❌ Not Implemented | PSE, BST, GTO, PRGM placeholders |
+Examples live in `faq-data.json`. Each one has a `name`, a `problem`, a list of `steps`, and a `result`. Wrap key names in backticks (for example `` `PMT` ``) so they appear as keys.
 
-**Recent Fixes (October 2025):**
-- Fixed interest rate calculation (NPV=0 solver)
-- Corrected depreciation formulas
-- Fixed amortization sign conventions
-- Verified all FAQ examples for mathematical accuracy (55 problems)
+### Deployment
 
-See **FUNCTIONS.md** for complete documentation with formulas.
+The site is hosted on Vercel in the `amycalc-hp12c` project. `vercel.json` runs `npm run build` and publishes `dist/`; no environment variables or servers are needed.
 
-### Customization & Extension
+The [GitHub Pages site](https://mscottsewell.github.io/HP12c/) is also updated by [its workflow](.github/workflows/pages.yml), which builds and publishes the same `dist/` output on pushes to `main`.
 
-**Display Settings:**
-- Press `f` + digit (0-9) to set decimal places
-- Settings persist in localStorage
+```powershell
+npx vercel link --yes --project amycalc-hp12c --scope pfps-uccess
+npx vercel deploy --prod --scope pfps-uccess
+```
 
-**Button Positioning:**
-- Adjust coordinates in CSS (absolute positioning over image)
-- Each button precisely aligned with background image
+HTML, the manifest, and the service worker are always revalidated. Fingerprinted assets are cached long term. A new version is used once every open AmyCalc tab has been closed.
 
-**Adding Functions:**
-- Extend `calculator.js` with new operations
-- Update button handlers in event listeners
-- Add corresponding tests to `test-functions.html`
+## License and Disclaimer
 
-**Extension Ideas:**
-- Keyboard shortcuts for button presses
-- Sound effects for tactile feedback
-- Custom problem sets for specific courses
-- LMS integration for homework tracking
-- Calculation history export/import
-- Save/restore calculator state
-
-## License & Disclaimer
-
-This project is designed for educational use to help students learn HP-12c calculator operations. 
-
-**Trademark Notice**: HP12c is a trademark of HP Inc. This simulator is an independent educational tool and is not affiliated with, endorsed by, or sponsored by HP Inc.
-
-**Educational Purpose**: This simulator replicates essential HP-12c functions for learning purposes. While comprehensive and mathematically verified, always verify critical financial calculations with the actual HP-12c calculator or professional financial software.
-
-**Known Limitations**: See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for details on intentional simplifications (e.g., programming features not implemented).
-
-**No Warranty**: This software is provided "as is" without warranty of any kind. Use for educational purposes only.
-
----
-
-**For Support**: Refer to source code comments for implementation details. All FAQ examples have been verified for mathematical accuracy against HP-12c calculations.
+This is an educational simulator for classroom use. It is not an official HP product and is not affiliated with or endorsed by HP Inc. HP and HP-12C are trademarks of HP Inc. Always verify important financial results independently.

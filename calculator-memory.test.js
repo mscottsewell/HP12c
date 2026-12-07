@@ -137,7 +137,7 @@ describe('Memory Arithmetic Operations', () => {
     });
     
     describe('RCL+ (Recall Add)', () => {
-        test('RCL+ adds memory to X and lifts stack', () => {
+        test('RCL+ replaces X with the sum and leaves Y alone', () => {
             calc.setX(10);
             calc.store(1);
             
@@ -147,7 +147,7 @@ describe('Memory Arithmetic Operations', () => {
             calc.recallArithmetic(1, 'add');
             
             expect(calc.getX()).toBe(15); // 5 + 10
-            expect(calc.stack[1]).toBe(5);  // Old X lifted to Y (getY would return this)
+            expect(calc.stack[1]).toBe(20);
         });
         
         test('RCL+ saves lastX', () => {
@@ -260,7 +260,7 @@ describe('Memory Arithmetic Operations', () => {
             expect(calc.memory[1]).toBe(60);
         });
         
-        test('RCL arithmetic maintains stack lift', () => {
+        test('RCL arithmetic replaces X without lifting the stack', () => {
             // Setup: 10 in R1, stack = [5, 4, 3, 2]
             calc.setX(10);
             calc.store(1);
@@ -269,11 +269,9 @@ describe('Memory Arithmetic Operations', () => {
             
             calc.recallArithmetic(1, 'add');
             
-            // X = 5+10=15, Y = 5, Z = 4, T = 3
+            // X = 5+10=15; Y, Z, T unchanged
             expect(calc.getX()).toBe(15);
-            expect(calc.stack[1]).toBe(5);
-            expect(calc.stack[2]).toBe(4);
-            expect(calc.stack[3]).toBe(3);
+            expect(calc.stack.slice(1)).toEqual([4, 3, 2]);
         });
     });
 });
